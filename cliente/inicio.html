@@ -251,6 +251,13 @@
     let etapaAnamneseAtual=0, respostasAnamnese={}, statusAnamneseAtual="nova";
 
     function perguntaVisivel(q){return !q.showIf||q.showIf(respostasAnamnese);}
+    // Identifica quais perguntas da etapa atual estão visíveis: só quando isso
+    // muda é preciso redesenhar a etapa (assim o foco/rolagem não se perdem a cada clique).
+    function chaveVisiveis(){return etapasAnamnese[etapaAnamneseAtual].perguntas.filter(perguntaVisivel).map(q=>q.id).join(",");}
+    function atualizarContagemResumo(){
+      const el=document.querySelector(".anamnese-resumo");
+      if(el)el.textContent="Você respondeu "+Object.keys(montarRespostasEstruturadas()).length+" perguntas. Pode voltar para revisar antes de enviar.";
+    }
     function renderizarAnamnese(){
       const etapa=etapasAnamnese[etapaAnamneseAtual], total=etapasAnamnese.length, pct=Math.round((etapaAnamneseAtual+1)/total*100);
       $("anamneseEtapaTexto").textContent="Etapa "+(etapaAnamneseAtual+1)+" de "+total+" · "+etapa.titulo;
@@ -271,6 +278,7 @@
           input.checked=q.tipo==="multi"?(Array.isArray(respostasAnamnese[q.id])&&respostasAnamnese[q.id].includes(op)):respostasAnamnese[q.id]===op;
           input.disabled=anamneseRevisada;
           input.addEventListener("change",()=>{
+            const antes=chaveVisiveis();
             const exclusivas=["Nenhuma dessas","Nenhum desses","Não","Não sei","Não se aplica","Não sigo um padrão específico","Não costumo comer","Nunca ou quase nunca","Nenhuma dificuldade importante","Ainda não sei","Não tenho certeza","Não percebo horário específico"];
             if(q.tipo==="multi"){
               let arr=Array.isArray(respostasAnamnese[q.id])?[...respostasAnamnese[q.id]]:[];
@@ -279,8 +287,15 @@
               }else arr=arr.filter(x=>x!==op);
               if(arr.length)respostasAnamnese[q.id]=arr;else delete respostasAnamnese[q.id];
             }else respostasAnamnese[q.id]=op;
-            renderizarAnamnese();
-        atualizarResumoAnamnese(statusAnamneseAtual);
+            if(chaveVisiveis()!==antes){
+              // Mudou o conjunto de perguntas visíveis: redesenha e devolve o foco à opção clicada.
+              renderizarAnamnese();
+              const novo=[...document.querySelectorAll('#anamnesePerguntas input[name="'+q.id+'"]')].find(i=>i.value===op);
+              if(novo)novo.focus({preventScroll:true});
+            }else if(etapaAnamneseAtual===etapasAnamnese.length-1){
+              atualizarContagemResumo();
+            }
+            atualizarResumoAnamnese(statusAnamneseAtual);
           });
           const span=document.createElement("span");span.textContent=op;label.append(input,span);opts.appendChild(label);
         });
@@ -315,6 +330,7 @@
     });
     $("formAnamnese").addEventListener("submit",async ev=>{
       ev.preventDefault();esconderErro("msgAnamnese");if(anamneseRevisada)return;
+      if(Object.keys(montarRespostasEstruturadas()).length===0){mostrarErro("msgAnamnese","Responda pelo menos uma pergunta antes de enviar.");return;}
       const b=$("btnSalvarAnamnese");b.disabled=true;$("anamneseSalvamento").textContent="Enviando suas respostas...";
       try{await persistirAnamnese("enviada");$("msgAnamnese").textContent="Anamnese enviada para sua nutricionista."; $("msgAnamnese").classList.remove("escondido"); $("msgAnamnese").classList.add("mensagem-sucesso"); $("statusAnamnese").textContent="Anamnese enviada. Você poderá editar enquanto ela não for revisada."; $("anamneseSalvamento").textContent="Respostas enviadas com sucesso."; atualizarResumoAnamnese("enviada"); navegarPara("inicio");}
       catch(e){console.error(e);mostrarErro("msgAnamnese","Não foi possível enviar as respostas. Verifique sua conexão e tente novamente.");}
