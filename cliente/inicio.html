@@ -117,6 +117,26 @@
         <h2>Meu perfil</h2><div class="perfil-identificacao"><span class="perfil-avatar" id="avatarCliente">C</span><div><strong id="perfilNome">Cliente</strong><p id="perfilObjetivo">Acompanhamento nutricional</p></div></div>
         <dl class="perfil-dados"><div><dt>Data de nascimento</dt><dd id="perfilNascimento">Não informada</dd></div><div><dt>Contato</dt><dd id="perfilContato">Não informado</dd></div><div><dt>Status do acompanhamento</dt><dd id="perfilStatus">Ativo</dd></div><div><dt>Anamnese</dt><dd id="perfilAnamnese">Não preenchida</dd></div></dl>
         <button type="button" class="btn btn-secundario" data-tela="anamnese">Consultar anamnese</button><button type="button" id="btnSairPerfil" class="btn btn-secundario">Sair da conta</button>
+      </section>
+      <section class="card">
+        <h2>Alterar senha</h2>
+        <p class="texto-suave">Troque a senha temporária que a nutricionista entregou por uma só sua (mínimo de 8 caracteres).</p>
+        <form id="formSenha">
+          <div class="campo">
+            <label for="senhaAtual">Senha atual</label>
+            <input id="senhaAtual" type="password" autocomplete="current-password" required>
+          </div>
+          <div class="campo">
+            <label for="senhaNova">Nova senha</label>
+            <input id="senhaNova" type="password" autocomplete="new-password" minlength="8" required>
+          </div>
+          <div class="campo">
+            <label for="senhaNova2">Repita a nova senha</label>
+            <input id="senhaNova2" type="password" autocomplete="new-password" minlength="8" required>
+          </div>
+          <button class="btn" type="submit">Salvar nova senha</button>
+          <p id="msgSenha" class="erro escondido" role="alert"></p>
+        </form>
       </section></section>
       <p class="texto-suave aviso-rodape-cliente">Seu acompanhamento digital não substitui orientações profissionais ou atendimento de urgência.</p>
     </div>
@@ -124,7 +144,7 @@
 
   <script type="module">
     import { auth, db } from "/shared/firebase-config.js";
-    import { observarLogin, logout } from "/shared/auth.js";
+    import { observarLogin, logout, alterarSenhaCliente } from "/shared/auth.js";
     import {
       collection, query, where, limit, getDocs, getDoc, doc,
     } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
@@ -380,6 +400,31 @@
     document.querySelectorAll("[data-tela]").forEach(btn => btn.addEventListener("click", () => navegarPara(btn.dataset.tela)));
     $("btnAbrirAnamnese").addEventListener("click", () => navegarPara("anamnese"));
     $("btnSairPerfil").addEventListener("click", async () => { await logout(); window.location.replace("/cliente/login.html"); });
+    $("formSenha").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const msg = $("msgSenha");
+      msg.classList.remove("mensagem-sucesso");
+      esconderErro("msgSenha");
+      const atual = $("senhaAtual").value, nova = $("senhaNova").value, nova2 = $("senhaNova2").value;
+      if (nova.length < 8) { mostrarErro("msgSenha", "A nova senha precisa ter pelo menos 8 caracteres."); return; }
+      if (nova !== nova2) { mostrarErro("msgSenha", "As duas senhas novas não são iguais."); return; }
+      if (nova === atual) { mostrarErro("msgSenha", "A nova senha precisa ser diferente da atual."); return; }
+      const botao = $("formSenha").querySelector("button[type=submit]");
+      botao.disabled = true;
+      try {
+        await alterarSenhaCliente(atual, nova);
+        $("formSenha").reset();
+        msg.textContent = "Senha alterada com sucesso.";
+        msg.classList.remove("escondido");
+        msg.classList.add("mensagem-sucesso");
+      } catch (erro) {
+        console.error("Falha ao alterar senha:", erro.code || erro);
+        const errada = ["auth/wrong-password", "auth/invalid-credential", "auth/invalid-login-credentials"].includes(erro.code);
+        mostrarErro("msgSenha", errada ? "A senha atual está incorreta." : "Não foi possível alterar a senha. Tente novamente.");
+      } finally {
+        botao.disabled = false;
+      }
+    });
     function atualizarResumoAnamnese(status) {
       const textos = {nova:"Sua anamnese ainda não foi preenchida.",rascunho:"Você tem uma anamnese em andamento. Continue de onde parou.",enviada:"Anamnese enviada — aguardando revisão da nutricionista.",revisada:"Sua nutricionista já revisou sua anamnese."};
       $("resumoAnamnese").textContent = textos[status] || textos.nova;

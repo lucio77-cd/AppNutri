@@ -612,13 +612,24 @@
         orientacoes: document.getElementById("cOrientacoes").value,
       };
 
+      // Evita duplo clique criando dois cardápios.
+      const botaoSalvar = e.currentTarget.querySelector('button[type="submit"]');
+      if (botaoSalvar.disabled) return;
+      botaoSalvar.disabled = true;
+
       try {
         await criarCardapio(clienteId, dadosCardapio);
 
         if (document.getElementById("salvarComoModelo").checked) {
-          const nomeModelo = document.getElementById("nomeModelo").value || "Modelo sem nome";
-          await salvarModeloCardapio({ nome: nomeModelo, refeicoes, metas });
-          await carregarModelos();
+          try {
+            const nomeModelo = document.getElementById("nomeModelo").value || "Modelo sem nome";
+            await salvarModeloCardapio({ nome: nomeModelo, refeicoes, metas });
+            await carregarModelos();
+          } catch (errModelo) {
+            // O cardápio já foi salvo; só o modelo falhou.
+            console.error(errModelo);
+            alert("Cardápio salvo, mas não foi possível salvar o modelo.");
+          }
         }
 
         formCardapioCard.classList.add("escondido");
@@ -633,6 +644,8 @@
       } catch (err) {
         mostrarMensagem(msg, "Erro ao salvar cardápio.");
         console.error(err);
+      } finally {
+        botaoSalvar.disabled = false;
       }
     });
 

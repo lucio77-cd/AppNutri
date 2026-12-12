@@ -15,8 +15,9 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
 import { getFirestore } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
+import { getFunctions } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-functions.js";
 
-const firebaseConfig = {
+export const firebaseConfig = {
   apiKey: "AIzaSyDUSSCIyY_mgtxNh2aZIsoQ0bLCpw_BBo0",
   authDomain: "app-nutri-edd78.firebaseapp.com",
   projectId: "app-nutri-edd78",
@@ -39,3 +40,4 @@ const app = initializeApp(firebaseConfig);
 
 export const db = getFirestore(app);
 export const auth = getAuth(app);
+export const functions = getFunctions(app); // Cloud Functions (criarCliente, redefinirSenhaCliente)

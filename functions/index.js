@@ -1,0 +1,154 @@
+// functions/index.js
+//
+// Cloud Functions do AppNutri. A criação de contas de cliente acontece AQUI
+// (Admin SDK), e não mais no navegador. Assim:
+//  - o cadastro público (signUp) do Firebase Auth pode ficar DESLIGADO;
+//  - conta + documento do cliente são criados juntos, com desfazimento se algo falhar;
+//  - código e senha vêm de um gerador criptográfico;
+//  - a nutricionista consegue gerar uma nova senha para quem perdeu a dela.
+
+const { onCall, HttpsError } = require("firebase-functions/v2/https");
+const { setGlobalOptions } = require("firebase-functions/v2");
+const admin = require("firebase-admin");
+const crypto = require("crypto");
+
+admin.initializeApp();
+setGlobalOptions({ maxInstances: 5 });
+
+// Mesmo UID usado em shared/firebase-config.js e firestore.rules.
+const UID_NUTRICIONISTA = "Tzcb9pugJvN57n5YI1TUQ5zRu4h1";
+
+// Sem caracteres ambíguos (0/O, 1/I/L).
+const ALFABETO = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+
+function sorteio(tamanho) {
+  let out = "";
+  for (let i = 0; i < tamanho; i++) out += ALFABETO[crypto.randomInt(ALFABETO.length)];
+  return out;
+}
+
+const gerarCodigo = () => sorteio(6);
+const gerarSenha = () => sorteio(10);
+
+function codigoParaEmail(codigo) {
+  return `${codigo.toLowerCase()}@clientes.appnutri.local`;
+}
+
+function exigirNutricionista(request) {
+  if (!request.auth || request.auth.uid !== UID_NUTRICIONISTA) {
+    throw new HttpsError("permission-denied", "Apenas a nutricionista pode executar esta ação.");
+  }
+}
+
+function texto(valor, max) {
+  return String(valor ?? "").trim().slice(0, max);
+}
+
+// Cria a conta de login tentando códigos até achar um livre.
+async function criarContaComCodigoLivre(senha) {
+  for (let tentativa = 0; tentativa < 8; tentativa++) {
+    const codigo = gerarCodigo();
+    try {
+      const user = await admin.auth().createUser({
+        email: codigoParaEmail(codigo),
+        password: senha,
+      });
+      return { codigo, uid: user.uid };
+    } catch (err) {
+      if (err.code === "auth/email-already-exists") continue; // colisão de código
+      throw err;
+    }
+  }
+  throw new HttpsError("resource-exhausted", "Não foi possível gerar um código de acesso livre. Tente de novo.");
+}
+
+// ------------------------------------------------------------
+// criarCliente: conta de login + documento do cliente, juntos.
+// Retorna { clienteId, codigo, senha } — a senha não é guardada em lugar nenhum.
+// ------------------------------------------------------------
+exports.criarCliente = onCall(async (request) => {
+  exigirNutricionista(request);
+
+  const d = request.data || {};
+  const nome = texto(d.nome, 120);
+  if (!nome) throw new HttpsError("invalid-argument", "Informe o nome do cliente.");
+
+  const senha = gerarSenha();
+  const { codigo, uid } = await criarContaComCodigoLivre(senha);
+
+  try {
+    const ref = admin.firestore().collection("clientes").doc();
+    await ref.set({
+      nome,
+      dataNascimento: texto(d.dataNascimento, 10) || null,
+      contato: { telefone: texto(d.contato && d.contato.telefone, 40) },
+      objetivo: texto(d.objetivo, 200),
+      codigo,
+      authUid: uid,
+      acompanhaDiario: false,
+      primeiroAcessoConcluido: false,
+      ativo: true,
+      statusAcompanhamento: "ativo",
+      criadoEm: admin.firestore.FieldValue.serverTimestamp(),
+    });
+    return { clienteId: ref.id, codigo, senha };
+  } catch (err) {
+    // Desfaz a conta para não sobrar login sem cadastro.
+    await admin.auth().deleteUser(uid).catch(() => {});
+    console.error("Falha ao gravar o cliente; conta desfeita.", err);
+    throw new HttpsError("internal", "Não foi possível criar o cliente. Nada foi salvo.");
+  }
+});
+
+// ------------------------------------------------------------
+// redefinirSenhaCliente: gera uma senha nova para o cliente.
+// Também repara cadastros antigos "órfãos" (sem conta de login).
+// Retorna { codigo, senha }.
+// ------------------------------------------------------------
+exports.redefinirSenhaCliente = onCall(async (request) => {
+  exigirNutricionista(request);
+
+  const clienteId = texto(request.data && request.data.clienteId, 128);
+  if (!clienteId) throw new HttpsError("invalid-argument", "Cliente não informado.");
+
+  const ref = admin.firestore().collection("clientes").doc(clienteId);
+  const snap = await ref.get();
+  if (!snap.exists) throw new HttpsError("not-found", "Cliente não encontrado.");
+  const cliente = snap.data();
+
+  const senha = gerarSenha();
+
+  if (cliente.authUid) {
+    try {
+      await admin.auth().updateUser(cliente.authUid, { password: senha });
+      return { codigo: cliente.codigo, senha };
+    } catch (err) {
+      if (err.code !== "auth/user-not-found") throw err;
+      // Conta sumiu do Auth: cai no reparo abaixo.
+    }
+  }
+
+  // Cadastro sem conta de login (falha do fluxo antigo): cria a conta agora.
+  let uid;
+  let codigo = cliente.codigo;
+  if (codigo) {
+    try {
+      uid = (await admin.auth().createUser({ email: codigoParaEmail(codigo), password: senha })).uid;
+    } catch (err) {
+      if (err.code === "auth/email-already-exists") {
+        // A conta existe mas não estava vinculada: vincula e troca a senha.
+        const existente = await admin.auth().getUserByEmail(codigoParaEmail(codigo));
+        uid = existente.uid;
+        await admin.auth().updateUser(uid, { password: senha });
+      } else {
+        throw err;
+      }
+    }
+  } else {
+    const criada = await criarContaComCodigoLivre(senha);
+    uid = criada.uid;
+    codigo = criada.codigo;
+  }
+  await ref.update({ authUid: uid, codigo });
+  return { codigo, senha };
+});

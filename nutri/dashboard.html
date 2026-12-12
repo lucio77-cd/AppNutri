@@ -65,7 +65,7 @@
 
   <script type="module">
     import { observarLogin, logout } from "/shared/auth.js";
-    import { listarTodosClientes, alterarStatusCliente, arquivarCliente, cadastrarNovoCliente } from "/shared/db.js";
+    import { listarTodosClientes, alterarStatusCliente, arquivarCliente, cadastrarNovoCliente, redefinirSenhaCliente } from "/shared/db.js";
     import { obterAlertasCliente, alertaProximaConsulta } from "/shared/cardapio.js";
 
     observarLogin((user) => {
@@ -107,10 +107,12 @@
           const statusTexto = status === "excluido" ? "Arquivado" : status === "suspenso" ? "Acompanhamento suspenso" : "Em acompanhamento";
           const acoes = status === "ativo"
             ? `<button type="button" class="btn btn-acao btn-acesso" data-acao="acesso" data-id="${escaparHtml(c.id)}">ID / login</button>
+               <button type="button" class="btn btn-acao btn-acesso" data-acao="novasenha" data-id="${escaparHtml(c.id)}">Nova senha</button>
                <button type="button" class="btn btn-acao btn-suspender" data-acao="suspender" data-id="${escaparHtml(c.id)}">Suspender</button>
                <button type="button" class="btn btn-acao btn-arquivar" data-acao="arquivar" data-id="${escaparHtml(c.id)}">Arquivar</button>`
             : status === "suspenso"
               ? `<button type="button" class="btn btn-secundario" data-acao="acesso" data-id="${escaparHtml(c.id)}" style="width:auto;padding:7px 10px;">Ver ID/login</button>
+                 <button type="button" class="btn btn-acao btn-acesso" data-acao="novasenha" data-id="${escaparHtml(c.id)}">Nova senha</button>
                  <button type="button" class="btn btn-acao btn-retomar" data-acao="reativar" data-id="${escaparHtml(c.id)}">Retomar</button>
                  <button type="button" class="btn btn-acao btn-arquivar" data-acao="arquivar" data-id="${escaparHtml(c.id)}">Arquivar</button>`
               : "";
@@ -146,9 +148,28 @@
             if (acao === "acesso") {
               document.getElementById("idClienteGerado").textContent = cliente.id;
               document.getElementById("codigoGerado").textContent = cliente.codigo || "Código não encontrado neste cadastro";
-              document.getElementById("senhaGerada").textContent = "Por segurança, a senha não fica salva. Se o cliente perdeu a senha, será necessário configurar uma recuperação segura.";
+              document.getElementById("senhaGerada").textContent = "Por segurança, a senha não fica salva. Se o cliente perdeu a senha, use o botão \"Nova senha\".";
               document.getElementById("btnCopiar").onclick = () => navigator.clipboard.writeText(`ID: ${cliente.id}\nLogin/código: ${cliente.codigo || ""}`);
               document.getElementById("modalAcesso").classList.remove("escondido");
+              return;
+            }
+            if (acao === "novasenha") {
+              if (!confirm(`Gerar uma nova senha para ${cliente.nome}? A senha atual deixará de funcionar.`)) return;
+              try {
+                btn.disabled = true;
+                const { codigo, senha } = await redefinirSenhaCliente(id);
+                document.getElementById("idClienteGerado").textContent = id;
+                document.getElementById("codigoGerado").textContent = codigo;
+                document.getElementById("senhaGerada").textContent = senha;
+                document.getElementById("btnCopiar").onclick = () => navigator.clipboard.writeText(`ID: ${id}\nLogin/código: ${codigo}\nNova senha: ${senha}`);
+                document.getElementById("modalAcesso").classList.remove("escondido");
+                await carregarClientes();
+              } catch (err) {
+                console.error("Erro ao gerar nova senha:", err);
+                alert("Não foi possível gerar a nova senha. Confira a conexão e tente novamente.");
+              } finally {
+                btn.disabled = false;
+              }
               return;
             }
             try {
@@ -226,6 +247,8 @@
         objetivo: document.getElementById("objetivo").value || "",
       };
 
+      const botaoCriar = e.currentTarget.querySelector('button[type="submit"]');
+      botaoCriar.disabled = true;
       try {
         const { clienteId, codigo, senha } = await cadastrarNovoCliente(dados);
 
@@ -246,6 +269,8 @@
         msgErro.textContent = "Erro ao criar cliente. Tente novamente.";
         msgErro.classList.remove("escondido");
         console.error(err);
+      } finally {
+        botaoCriar.disabled = false;
       }
     });
 

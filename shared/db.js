@@ -3,12 +3,12 @@
 // Todas as leituras e escritas no Firestore passam por aqui. Se um dia a
 // estrutura de dados mudar, você corrige num lugar só, não em cada página.
 
-import { db } from "./firebase-config.js";
-import { criarAcessoCliente, gerarCodigoAcesso } from "./auth.js";
+import { db, functions } from "./firebase-config.js";
 import {
-  collection, doc, addDoc, setDoc, getDoc, getDocs, updateDoc,
+  collection, doc, addDoc, setDoc, getDoc, getDocs, updateDoc, writeBatch,
   query, where, orderBy, limit, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+import { httpsCallable } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-functions.js";
 
 // ============================================================
 // CLIENTES
@@ -18,31 +18,21 @@ import {
 // Use no botão "+ Novo cliente" do Dashboard.
 // Retorna { clienteId, codigo, senha } — a senha só existe neste retorno,
 // nunca é salva no Firestore. Mostre na tela para a nutricionista copiar.
+//
+// Tudo acontece na Cloud Function `criarCliente`: conta de login + documento
+// são criados juntos e, se algo falhar, nada fica pela metade.
 export async function cadastrarNovoCliente({ nome, dataNascimento, contato, objetivo }) {
-  const codigo = gerarCodigoAcesso();
+  const criar = httpsCallable(functions, "criarCliente");
+  const resposta = await criar({ nome, dataNascimento, contato, objetivo });
+  return resposta.data; // { clienteId, codigo, senha }
+}
 
-  // 1. Cria o documento do cliente (ainda sem authUid)
-  const ref = await addDoc(collection(db, "clientes"), {
-    nome,
-    dataNascimento,
-    contato,
-    objetivo,
-    codigo,
-    authUid: null,
-    acompanhaDiario: false,
-    primeiroAcessoConcluido: false,
-    ativo: true,
-    statusAcompanhamento: "ativo",
-    criadoEm: serverTimestamp(),
-  });
-
-  // 2. Cria a conta de login (código + senha gerada)
-  const { uid, senha } = await criarAcessoCliente(codigo);
-
-  // 3. Vincula o uid criado ao documento do cliente
-  await updateDoc(ref, { authUid: uid });
-
-  return { clienteId: ref.id, codigo, senha };
+// Gera uma NOVA senha para o cliente (perdeu a senha) e repara cadastros
+// antigos que ficaram sem conta de login. Retorna { codigo, senha }.
+export async function redefinirSenhaCliente(clienteId) {
+  const redefinir = httpsCallable(functions, "redefinirSenhaCliente");
+  const resposta = await redefinir({ clienteId });
+  return resposta.data;
 }
 
 // Lista clientes ativos, ordenados por nome — para o Dashboard.
@@ -154,37 +144,39 @@ export async function listarSessoes(clienteId) {
 // Cria um cardápio novo e encerra o(s) anterior(es) que ainda estiverem
 // "vigente". Use sempre esta função (nunca criar cardápio direto),
 // para nunca ficar com dois vigentes ao mesmo tempo.
+//
+// Encerrar os antigos e criar o novo acontece num único batch: ou tudo
+// é gravado, ou nada é (nunca fica o cliente sem cardápio).
 export async function criarCardapio(clienteId, dadosCardapio) {
-  // 1. Encerra qualquer cardápio ainda vigente
-  const qVigente = query(
-    collection(db, "clientes", clienteId, "cardapios"),
-    where("status", "==", "vigente")
-  );
-  const snapVigentes = await getDocs(qVigente);
-  await Promise.all(
-    snapVigentes.docs.map((d) => updateDoc(d.ref, { status: "encerrado" }))
-  );
+  const colecao = collection(db, "clientes", clienteId, "cardapios");
+  const snapVigentes = await getDocs(query(colecao, where("status", "==", "vigente")));
 
-  // 2. Cria o novo, já como vigente
-  const ref = await addDoc(collection(db, "clientes", clienteId, "cardapios"), {
-    ...dadosCardapio,
-    status: "vigente",
-  });
-  return ref.id;
+  const batch = writeBatch(db);
+  snapVigentes.docs.forEach((d) => batch.update(d.ref, { status: "encerrado" }));
+
+  const novoRef = doc(colecao); // id gerado no cliente, gravado pelo batch
+  batch.set(novoRef, { ...dadosCardapio, status: "vigente" });
+
+  await batch.commit();
+  return novoRef.id;
 }
 
 // Busca o cardápio vigente do cliente — usado na Home do dia dele
-// e no resumo da nutricionista.
+// e no resumo da nutricionista. Se por algum motivo houver mais de um
+// vigente (dados antigos), usa o de início mais recente, de forma estável.
 export async function obterCardapioVigente(clienteId) {
   const q = query(
     collection(db, "clientes", clienteId, "cardapios"),
-    where("status", "==", "vigente"),
-    limit(1)
+    where("status", "==", "vigente")
   );
   const snap = await getDocs(q);
   if (snap.empty) return null;
-  const d = snap.docs[0];
-  return { id: d.id, ...d.data() };
+
+  const milissegundos = (v) => (v && v.toMillis ? v.toMillis() : v ? new Date(v).getTime() || 0 : 0);
+  const docs = snap.docs
+    .map((d) => ({ id: d.id, ...d.data() }))
+    .sort((a, b) => milissegundos(b.dataInicio) - milissegundos(a.dataInicio) || b.id.localeCompare(a.id));
+  return docs[0];
 }
 
 // Lista todos os cardápios (para o histórico, mais antigos por último).

@@ -4,28 +4,19 @@
 // clientes. Como o Firebase Auth trabalha com e-mail+senha, usamos um
 // "e-mail interno" fabricado a partir do código de acesso do cliente
 // (ele nunca precisa saber que aquilo é um e-mail).
+//
+// A CRIAÇÃO de contas de cliente não acontece mais aqui: ela é feita pela
+// Cloud Function `criarCliente` (ver shared/db.js e functions/index.js).
 
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
 import { auth } from "./firebase-config.js";
 import {
-  getAuth,
   signInWithEmailAndPassword,
-  createUserWithEmailAndPassword,
+  EmailAuthProvider,
+  reauthenticateWithCredential,
+  updatePassword,
   signOut,
   onAuthStateChanged,
 } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
-
-// Mesma configuração do firebase-config.js, usada aqui para abrir um
-// segundo "app" do Firebase, isolado do principal — só para criar contas
-// de cliente sem deslogar a nutricionista.
-const firebaseConfig = {
-  apiKey: "AIzaSyDUSSCIyY_mgtxNh2aZIsoQ0bLCpw_BBo0",
-  authDomain: "app-nutri-edd78.firebaseapp.com",
-  projectId: "app-nutri-edd78",
-  storageBucket: "app-nutri-edd78.firebasestorage.app",
-  messagingSenderId: "1019966010776",
-  appId: "1:1019966010776:web:f3502ca4e4cef60ff127ed",
-};
 
 function codigoParaEmail(codigo) {
   return `${codigo.toLowerCase()}@clientes.appnutri.local`;
@@ -42,37 +33,17 @@ export async function loginCliente(codigo, senha) {
   return cred.user;
 }
 
-export async function criarAcessoCliente(codigo) {
-  const email = codigoParaEmail(codigo);
-  const senha = gerarSenhaAleatoria();
-
-  const appSecundario = initializeApp(firebaseConfig, `secundario-${Date.now()}`);
-  const authSecundario = getAuth(appSecundario);
-
-  const cred = await createUserWithEmailAndPassword(authSecundario, email, senha);
-  const uid = cred.user.uid;
-
-  await signOut(authSecundario);
-
-  return { uid, senha };
-}
-
-function gerarSenhaAleatoria() {
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  let senha = "";
-  for (let i = 0; i < 8; i++) {
-    senha += chars[Math.floor(Math.random() * chars.length)];
+// O cliente troca a própria senha (a temporária entregue pela nutricionista).
+// O Firebase exige confirmar a senha atual antes de trocar.
+export async function alterarSenhaCliente(senhaAtual, novaSenha) {
+  const user = auth.currentUser;
+  if (!user || !user.email) throw new Error("Sessão expirada. Entre novamente.");
+  if (typeof novaSenha !== "string" || novaSenha.length < 8) {
+    throw new Error("A nova senha precisa ter pelo menos 8 caracteres.");
   }
-  return senha;
-}
-
-export function gerarCodigoAcesso() {
-  const chars = "Tzcb9pugJvN57n5YI1TUQ5zRu4h1";
-  let codigo = "";
-  for (let i = 0; i < 6; i++) {
-    codigo += chars[Math.floor(Math.random() * chars.length)];
-  }
-  return codigo;
+  const credencial = EmailAuthProvider.credential(user.email, senhaAtual);
+  await reauthenticateWithCredential(user, credencial);
+  await updatePassword(user, novaSenha);
 }
 
 export function logout() {

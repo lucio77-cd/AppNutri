@@ -1,1 +1,22 @@
 # AppNutri
+
+Acompanhamento nutricional: área da nutricionista (`/nutri`) e área do cliente (`/cliente`), com Firebase (Auth + Firestore + Cloud Functions).
+
+## Implantação (nesta ordem)
+
+A criação de contas de cliente e a redefinição de senha rodam em **Cloud Functions** (`functions/`). O site novo chama essas funções, então **publique as funções antes (ou junto) do site**.
+
+1. Plano **Blaze** no projeto Firebase (obrigatório para Cloud Functions; há cota gratuita mensal).
+2. Instalar e publicar:
+   ```bash
+   npm i -g firebase-tools
+   firebase login
+   firebase use app-nutri-edd78
+   cd functions && npm install && cd ..
+   firebase deploy --only functions,firestore:rules
+   ```
+3. **Desligar o cadastro público** no Firebase Console: *Authentication → Settings → User actions* → desmarcar **"Enable create (sign-up)"**. As contas de cliente agora são criadas só pelo servidor (Admin SDK), que ignora essa trava.
+4. Cliente que perdeu a senha: na lista de clientes, botão **Nova senha** (gera uma senha nova e mostra para você enviar ao cliente). O cliente também pode trocar a própria senha em *Perfil → Alterar senha*.
+5. Cadastros antigos que ficaram sem login (falha do fluxo anterior) são reparados pelo botão **Nova senha**.
+
+O UID da nutricionista precisa ser o mesmo em `shared/firebase-config.js`, `firestore.rules` e `functions/index.js`.
