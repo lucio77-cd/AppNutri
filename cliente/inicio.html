@@ -151,7 +151,7 @@
     import {
       obterCardapioVigente, obterConsentimento, aceitarConsentimento,
       obterAnamneseInicial, salvarAnamneseInicial, obterCheckin, salvarCheckin,
-      atualizarCliente,
+      atualizarCliente, listarUltimosCheckins,
     } from "/shared/db.js";
 
     const $ = (id) => document.getElementById(id);
@@ -176,6 +176,7 @@
 
     function mostrarErro(id, texto) {
       $(id).textContent = texto;
+      $(id).classList.remove("mensagem-sucesso"); // não herdar o estilo de um sucesso anterior
       $(id).classList.remove("escondido");
     }
 
@@ -433,8 +434,8 @@
     }
     async function carregarProgressoCliente() {
       try {
-        const snap = await getDocs(collection(db,"clientes",cliente.id,"checkins"));
-        const registros = snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>b.id.localeCompare(a.id)).slice(0,30);
+        // Só os 30 registros mais recentes (não lê o histórico inteiro a cada abertura).
+        const registros = (await listarUltimosCheckins(cliente.id, 30)).sort((a,b)=>b.id.localeCompare(a.id));
         const comPeso = registros.filter(r=>typeof r.peso==="number"&&Number.isFinite(r.peso)&&r.peso>0);
         const ultimo = comPeso[0];
         $("progressoPesoAtual").textContent = ultimo ? ultimo.peso.toLocaleString("pt-BR")+" kg" : "Sem registro";
@@ -464,14 +465,15 @@
         );
         const snap = await getDocs(q);
         if (snap.empty) {
+          // O logout leva de volta ao login; guarda o aviso para a tela de login mostrar.
+          try { sessionStorage.setItem("avisoLogin", "Não encontramos um cadastro ativo vinculado a este acesso. Se o seu acompanhamento foi suspenso ou o problema persistir, fale com sua nutricionista."); } catch (_) {}
           await logout();
-          mostrarErro("msgGeral", "Não encontramos um cadastro vinculado a este acesso. Entre em contato com sua nutricionista.");
           return;
         }
         cliente = { id: snap.docs[0].id, ...snap.docs[0].data() };
         $("nomeCliente").textContent = `Olá, ${cliente.nome || "bem-vindo(a)"}!`;
         $("objetivoCliente").textContent = cliente.objetivo || "Aqui você acompanha seu plano e sua rotina.";
-        $("perfilNome").textContent=cliente.nome||"Cliente"; $("avatarCliente").textContent=(cliente.nome||"C").trim().charAt(0).toUpperCase(); $("perfilObjetivo").textContent=cliente.objetivo||"Acompanhamento nutricional"; $("perfilNascimento").textContent=cliente.dataNascimento?new Date(cliente.dataNascimento).toLocaleDateString("pt-BR"):"Não informada"; $("perfilContato").textContent=typeof cliente.contato==="string"?cliente.contato:(cliente.contato?.telefone||cliente.contato?.email||"Não informado"); $("perfilStatus").textContent=cliente.statusAcompanhamento==="suspenso"?"Suspenso":"Ativo";
+        $("perfilNome").textContent=cliente.nome||"Cliente"; $("avatarCliente").textContent=(cliente.nome||"C").trim().charAt(0).toUpperCase(); $("perfilObjetivo").textContent=cliente.objetivo||"Acompanhamento nutricional"; $("perfilNascimento").textContent=cliente.dataNascimento?new Date(cliente.dataNascimento+"T00:00:00").toLocaleDateString("pt-BR"):"Não informada"; $("perfilContato").textContent=typeof cliente.contato==="string"?cliente.contato:(cliente.contato?.telefone||cliente.contato?.email||"Não informado"); $("perfilStatus").textContent=cliente.statusAcompanhamento==="suspenso"?"Suspenso":"Ativo";
         etapaCarregamento = "consultar consentimento";
         const consentimento = await obterConsentimento(cliente.id);
         consentimentoAceito = Boolean(consentimento && consentimento.revogadoEm == null);

@@ -44,6 +44,16 @@
     const msgErro = document.getElementById("msgErro");
     const btn = document.getElementById("btnEntrar");
 
+    // Aviso deixado pela área do cliente (ex.: cadastro suspenso ou não encontrado).
+    try {
+      const aviso = sessionStorage.getItem("avisoLogin");
+      if (aviso) {
+        sessionStorage.removeItem("avisoLogin");
+        msgErro.textContent = aviso;
+        msgErro.classList.remove("escondido");
+      }
+    } catch (_) {}
+
 
     form.addEventListener("submit", async (evento) => {
       evento.preventDefault();

@@ -118,6 +118,10 @@
           <p id="msgSessao" class="erro escondido"></p>
         </form>
       </div>
+      <details style="margin-top:12px;" open>
+        <summary>Histórico de sessões</summary>
+        <div class="card"><ul class="lista-simples" id="listaSessoes"><li>Carregando...</li></ul></div>
+      </details>
     </div>
 
     <div class="secao">
@@ -213,7 +217,9 @@
 
   <script type="module">
     import { observarLogin, logout } from "/shared/auth.js";
+    import { UID_NUTRICIONISTA } from "/shared/firebase-config.js";
     import {
+      listarSessoes,
       obterCliente, atualizarCliente, obterAnamneseInicial, marcarAnamneseRevisada,
       criarSessao, criarCardapio, obterCardapioVigente, listarCardapios,
       listarModelosCardapio, salvarModeloCardapio, listarUltimosCheckins,
@@ -255,8 +261,12 @@
       document.getElementById("cabecalho").innerHTML = "<p class='erro'>Cliente não especificado na URL.</p>";
     }
 
-    observarLogin((user) => {
+    observarLogin(async (user) => {
       if (!user) {
+        window.location.href = "/nutri/login.html";
+      } else if (user.uid !== UID_NUTRICIONISTA) {
+        // Quem não é a nutricionista (ex.: um cliente) não deve ver esta tela.
+        await logout();
         window.location.href = "/nutri/login.html";
       } else if (clienteId) {
         carregarTudo();
@@ -273,14 +283,39 @@
     const modelosPorId = {};
 
     async function carregarTudo() {
-      await carregarCabecalho();
-      await carregarAlertas();
-      await carregarAnamnese();
-      await carregarObservacoes();
-      await carregarCardapioVigente();
-      await carregarHistoricoCardapios();
-      await carregarProgresso();
-      await carregarModelos();
+      await carregarCabecalho(); // as demais seções dependem do cliente carregado
+      // Cada seção carrega por conta própria: se uma falhar, as outras aparecem.
+      const resultados = await Promise.allSettled([
+        carregarAlertas(), carregarAnamnese(), carregarObservacoes(),
+        carregarSessoes(), carregarCardapioVigente(), carregarHistoricoCardapios(),
+        carregarProgresso(), carregarModelos(),
+      ]);
+      resultados.forEach((r) => { if (r.status === "rejected") console.error("Falha ao carregar seção:", r.reason); });
+    }
+
+    // ---------- Histórico de sessões ----------
+    async function carregarSessoes() {
+      const ul = document.getElementById("listaSessoes");
+      try {
+        const sessoes = await listarSessoes(clienteId);
+        if (sessoes.length === 0) {
+          ul.innerHTML = "<li>Nenhuma sessão registrada ainda.</li>";
+          return;
+        }
+        ul.innerHTML = sessoes.map((s) => {
+          const a = s.antropometria || {};
+          const diag = (s.diagnosticos || []).map((d) => d.problema).filter(Boolean).join("; ");
+          return `<li>
+            <strong>${escaparTexto(formatarTimestamp(s.data))}</strong> —
+            peso: ${escaparTexto(a.peso ?? "—")} kg, altura: ${escaparTexto(a.altura ?? "—")} cm
+            ${diag ? `<br><small>Diagnóstico: ${escaparTexto(diag)}</small>` : ""}
+            ${s.observacoes ? `<br><small>${escaparTexto(s.observacoes)}</small>` : ""}
+          </li>`;
+        }).join("");
+      } catch (err) {
+        console.error(err);
+        ul.innerHTML = "<li class='erro'>Não foi possível carregar as sessões.</li>";
+      }
     }
 
     async function carregarCabecalho() {
@@ -470,6 +505,7 @@
           diagnosticos,
         });
         document.getElementById("formSessao").reset();
+        await carregarSessoes();
         alert("Sessão salva.");
       } catch (err) {
         msg.textContent = "Erro ao salvar sessão.";
@@ -678,7 +714,11 @@
       try {
         await atualizarCliente(clienteId, {
           nome: document.getElementById("editNome").value.trim(),
-          contato: { telefone: document.getElementById("editTelefone").value },
+          // Mantém outros campos de contato (ex.: e-mail) em vez de sobrescrever o objeto todo.
+          contato: {
+            ...(clienteAtual && clienteAtual.contato && typeof clienteAtual.contato === "object" ? clienteAtual.contato : {}),
+            telefone: document.getElementById("editTelefone").value,
+          },
           objetivo: document.getElementById("editObjetivo").value,
           proximaConsulta: document.getElementById("editProximaConsulta").value || null,
           acompanhaDiario: document.getElementById("editAcompanha").checked,

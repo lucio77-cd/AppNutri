@@ -82,11 +82,18 @@ export async function obterAlertasCliente(clienteId, clienteCarregado = null) {
     const checkins = await listarUltimosCheckins(clienteId, 7);
 
     const dias = diasSemCheckin(checkins);
-    if (dias !== null && dias >= DIAS_SEM_CHECKIN_ALERTA) {
+    if (dias === null) {
+      // Acompanhamento ligado, mas o cliente nunca registrou nada.
+      alertas.push({ tipo: "sem_checkin", texto: "Nenhum check-in ainda" });
+    } else if (dias >= DIAS_SEM_CHECKIN_ALERTA) {
       alertas.push({ tipo: "sem_checkin", texto: `Sem check-in há ${dias}d` });
     }
 
-    const adesao = calcularAdesao(checkins);
+    // O dia de hoje ainda está em andamento (refeições por marcar): não entra
+    // no cálculo, senão aparece "adesão baixa" falsa logo de manhã.
+    const agora = new Date();
+    const hojeISO = `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, "0")}-${String(agora.getDate()).padStart(2, "0")}`;
+    const adesao = calcularAdesao(checkins.filter((c) => c.id !== hojeISO));
     if (adesao !== null && adesao < ADESAO_MINIMA) {
       alertas.push({ tipo: "baixa_adesao", texto: `Adesão baixa (${adesao}%)` });
     }
