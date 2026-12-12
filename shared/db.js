@@ -284,10 +284,14 @@ export async function atualizarStatusObservacaoNutri(clienteId, observacaoId, st
 // CONSENTIMENTO LGPD
 // ============================================================
 
-export async function aceitarConsentimento(clienteId, textoVersao) {
+// Guarda o TEXTO completo que a pessoa leu e aceitou (não só um rótulo de versão),
+// para a trilha de consentimento da LGPD. Funciona no primeiro aceite e também
+// no re-aceite depois de uma revogação (as regras permitem os dois casos).
+export async function aceitarConsentimento(clienteId, textoAceito, versao = 1) {
   const ref = doc(db, "clientes", clienteId, "consentimentos", "v1");
   await setDoc(ref, {
-    texto: textoVersao,
+    texto: textoAceito,
+    versao,
     aceitoEm: serverTimestamp(),
     revogadoEm: null,
   });

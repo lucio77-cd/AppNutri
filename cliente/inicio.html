@@ -335,7 +335,11 @@
       const botao = $("btnAceitarConsentimento");
       botao.disabled = true;
       try {
-        await aceitarConsentimento(cliente.id, "Consentimento AppNutri — versão 1");
+        // Registra o texto exato exibido ao cliente no momento do aceite.
+        const textoExibido = [...$("secaoConsentimento").querySelectorAll("p, .aviso-consentimento, label span")]
+          .filter((el) => el.id !== "msgConsentimento")
+          .map((el) => el.textContent.trim()).filter(Boolean).join("\n");
+        await aceitarConsentimento(cliente.id, "Consentimento AppNutri — versão 1\n" + textoExibido, 1);
         await atualizarCliente(cliente.id, { primeiroAcessoConcluido: true });
         consentimentoAceito = true;
         $("secaoConsentimento").classList.add("escondido");

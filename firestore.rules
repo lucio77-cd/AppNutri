@@ -2,12 +2,13 @@ rules_version = '2';
 
 // ============================================================
 // COMO PUBLICAR ESTE ARQUIVO:
-// 1. Copie todo o conteúdo abaixo (a partir de "service cloud.firestore").
-// 2. Console do Firebase > Firestore Database > aba "Regras".
-// 3. Cole substituindo o conteúdo atual > clique em "Publicar".
+//   firebase deploy --only firestore:rules
+// (ou: Console do Firebase > Firestore Database > aba "Regras" > colar
+// o conteúdo a partir de "service cloud.firestore" > "Publicar").
 //
-// ANTES DE PUBLICAR: troque "COLE_AQUI_O_UID_DA_IRMA" pelo UID real dela
-// (o mesmo UID que vai em shared/firebase-config.js, em UID_NUTRICIONISTA).
+// O UID da nutricionista (função isNutri abaixo) precisa ser o mesmo de
+// shared/firebase-config.js (UID_NUTRICIONISTA) e de functions/index.js.
+// Se recriar a conta dela e o UID mudar, atualize nos TRÊS lugares.
 // ============================================================
 
 service cloud.firestore {
@@ -63,18 +64,25 @@ service cloud.firestore {
 
       // Nutricionista edita tudo. Cliente só edita campos não clínicos,
       // e só depois de ter aceitado o consentimento.
+      // `acompanhaDiario` é decisão da nutricionista: o cliente não liga sozinho.
+      // `primeiroAcessoConcluido` o cliente só pode marcar como verdadeiro.
       allow update: if isNutri()
         || (isDono(id) && consentOk(id)
             && request.resource.data.diff(resource.data).affectedKeys()
-                 .hasOnly(['nome', 'dataNascimento', 'contato',
-                           'acompanhaDiario', 'primeiroAcessoConcluido']));
+                 .hasOnly(['nome', 'dataNascimento', 'contato', 'primeiroAcessoConcluido'])
+            && (!('primeiroAcessoConcluido' in request.resource.data.diff(resource.data).affectedKeys())
+                || request.resource.data.primeiroAcessoConcluido == true));
 
       // Anamnese preenchida pelo próprio cliente no primeiro acesso
       match /anamneseInicial/{doc} {
         allow read: if isNutri() || isDono(id);
 
+        // O cliente só grava os campos do formulário (nada de campos inventados).
         allow create: if isDono(id) && consentOk(id)
-          && request.resource.data.status in ['rascunho', 'enviada'];
+          && request.resource.data.status in ['rascunho', 'enviada']
+          && request.resource.data.keys().hasOnly(
+               ['versaoFormulario', 'respostasEstruturadas', 'etapaAtual',
+                'atualizadoEm', 'status']);
 
         allow update: if
           // nutricionista só pode mudar o status (ex: marcar como revisada)
@@ -83,7 +91,10 @@ service cloud.firestore {
           // cliente só pode editar enquanto ainda não foi revisada
           || (isDono(id) && consentOk(id)
               && resource.data.status != 'revisada'
-              && request.resource.data.status in ['rascunho', 'enviada']);
+              && request.resource.data.status in ['rascunho', 'enviada']
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(
+                   ['versaoFormulario', 'respostasEstruturadas', 'etapaAtual',
+                    'atualizadoEm', 'status']));
 
         allow delete: if false;
       }
@@ -111,7 +122,17 @@ service cloud.firestore {
       match /checkins/{data} {
         allow read: if isNutri() || isDono(id);
         allow create, update: if isDono(id) && consentOk(id)
-          && cli(id).acompanhaDiario == true;
+          && cli(id).acompanhaDiario == true
+          // só os campos do check-in, com o campo `data` igual ao id do documento
+          && request.resource.data.keys().hasOnly(
+               ['data', 'refeicoes', 'peso', 'sintomas', 'atualizadoEm'])
+          && request.resource.data.data == data
+          // peso é opcional; quando existe, precisa ser um número plausível
+          && (!('peso' in request.resource.data)
+              || request.resource.data.peso == null
+              || (request.resource.data.peso is number
+                  && request.resource.data.peso > 0
+                  && request.resource.data.peso < 500));
         allow delete: if false; // nunca apaga, só corrige com update
       }
 
@@ -119,9 +140,18 @@ service cloud.firestore {
       match /consentimentos/{consentId} {
         allow read: if isNutri() || isDono(id);
         allow create: if isDono(id) && request.resource.data.revogadoEm == null;
+        // Revogar: só muda `revogadoEm`.
+        // Aceitar de novo depois de revogar: o documento está revogado e passa
+        // a ter `revogadoEm == null`, com novo texto e data de aceite.
         allow update: if isDono(id)
-          && request.resource.data.diff(resource.data)
-               .affectedKeys().hasOnly(['revogadoEm']);
+          && (
+            request.resource.data.diff(resource.data)
+              .affectedKeys().hasOnly(['revogadoEm'])
+            || (resource.data.revogadoEm != null
+                && request.resource.data.revogadoEm == null
+                && request.resource.data.diff(resource.data)
+                     .affectedKeys().hasOnly(['texto', 'versao', 'aceitoEm', 'revogadoEm']))
+          );
         allow delete: if false;
       }
 
