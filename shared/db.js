@@ -35,17 +35,6 @@ export async function redefinirSenhaCliente(clienteId) {
   return resposta.data;
 }
 
-// Lista clientes ativos, ordenados por nome — para o Dashboard.
-export async function listarClientesAtivos() {
-  const q = query(
-    collection(db, "clientes"),
-    where("ativo", "==", true),
-    orderBy("nome")
-  );
-  const snap = await getDocs(q);
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-}
-
 // Lista todos os cadastros para a gestão da nutricionista, inclusive suspensos/arquivados.
 export async function listarTodosClientes() {
   const q = query(collection(db, "clientes"), orderBy("nome"));

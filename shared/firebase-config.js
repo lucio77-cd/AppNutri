@@ -27,12 +27,11 @@ export const firebaseConfig = {
 };
 
 // ============================================================
-// TODO: cole aqui o UID da sua irmã no Firebase Authentication.
-// Vem no próximo passo (depois de criar a conta dela em Authentication > Users).
+// UID da nutricionista no Firebase Authentication.
 //
-// ATENÇÃO: esse mesmo UID também precisa estar, IGUALZINHO, dentro do
-// firestore.rules (na função isNutri()). Se recriar a conta e o UID mudar,
-// atualize nos DOIS lugares.
+// ATENÇÃO: esse mesmo UID também precisa estar, IGUALZINHO, em
+// firestore.rules (função isNutri()) e em functions/index.js. Se recriar a
+// conta dela e o UID mudar, atualize nos TRÊS lugares.
 // ============================================================
 export const UID_NUTRICIONISTA = "Tzcb9pugJvN57n5YI1TUQ5zRu4h1";
 

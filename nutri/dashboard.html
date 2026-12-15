@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23176b55'/%3E%3Cpath d='M16 8v16M8 16h16' stroke='white' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
   <title>Dashboard — Nutricionista</title>
   <link rel="stylesheet" href="/css/base.css">
   <link rel="stylesheet" href="/css/nutri.css">
@@ -15,6 +16,9 @@
     </div>
 
     <button class="btn" id="btnNovoCliente">+ Novo cliente</button>
+    <label style="display:flex;align-items:center;gap:8px;margin-top:12px;font-size:14px;">
+      <input type="checkbox" id="chkArquivados" style="width:auto;"> Mostrar arquivados
+    </label>
 
     <div class="card" style="margin-top: 16px;">
       <div id="listaClientes">Carregando...</div>
@@ -95,14 +99,24 @@
       return c.statusAcompanhamento || (c.ativo === false ? "suspenso" : "ativo");
     }
 
+    // Arquivados ficam escondidos por padrão (os registros continuam preservados
+    // no banco) e podem ser exibidos e restaurados pelo marcador "Mostrar arquivados".
+    let mostrarArquivados = false;
+    document.getElementById("chkArquivados").addEventListener("change", (e) => {
+      mostrarArquivados = e.target.checked;
+      carregarClientes();
+    });
+
     async function carregarClientes() {
       const div = document.getElementById("listaClientes");
       try {
-        // Arquivados saem da lista (os registros continuam preservados no banco).
-        const clientes = (await listarTodosClientes()).filter((c) => statusDoCliente(c) !== "excluido");
+        const todos = await listarTodosClientes();
+        const clientes = todos.filter((c) => mostrarArquivados || statusDoCliente(c) !== "excluido");
 
         if (clientes.length === 0) {
-          div.innerHTML = "<p>Nenhum cliente cadastrado ainda. Use <strong>+ Novo cliente</strong> para começar.</p>";
+          div.innerHTML = todos.length > 0
+            ? "<p>Nenhum cliente em acompanhamento. Marque <strong>Mostrar arquivados</strong> para ver os arquivados.</p>"
+            : "<p>Nenhum cliente cadastrado ainda. Use <strong>+ Novo cliente</strong> para começar.</p>";
           return;
         }
 
@@ -121,7 +135,7 @@
                  <button type="button" class="btn btn-acao btn-acesso" data-acao="novasenha" data-id="${escaparHtml(c.id)}">Nova senha</button>
                  <button type="button" class="btn btn-acao btn-retomar" data-acao="reativar" data-id="${escaparHtml(c.id)}">Retomar</button>
                  <button type="button" class="btn btn-acao btn-arquivar" data-acao="arquivar" data-id="${escaparHtml(c.id)}">Arquivar</button>`
-              : "";
+              : `<button type="button" class="btn btn-acao btn-retomar" data-acao="restaurar" data-id="${escaparHtml(c.id)}">Restaurar</button>`;
           return `
             <div class="cliente-linha">
               <div class="cliente-info" data-abrir="${escaparHtml(c.id)}">
@@ -185,6 +199,9 @@
                 await alterarStatusCliente(id, "suspenso");
               } else if (acao === "reativar") {
                 if (!confirm(`Retomar o acompanhamento de ${cliente.nome}?`)) return;
+                await alterarStatusCliente(id, "ativo");
+              } else if (acao === "restaurar") {
+                if (!confirm(`Restaurar o cadastro de ${cliente.nome}? Ele volta para a lista como "em acompanhamento".`)) return;
                 await alterarStatusCliente(id, "ativo");
               } else if (acao === "arquivar") {
                 if (!confirm(`Arquivar o cadastro de ${cliente.nome}? Ele sairá da lista ativa, mas os registros serão preservados e não serão apagados definitivamente.`)) return;

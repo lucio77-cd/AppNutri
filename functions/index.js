@@ -121,6 +121,8 @@ exports.redefinirSenhaCliente = onCall(async (request) => {
   if (cliente.authUid) {
     try {
       await admin.auth().updateUser(cliente.authUid, { password: senha });
+      // Derruba sessões abertas com a senha antiga (ex.: celular perdido).
+      await admin.auth().revokeRefreshTokens(cliente.authUid);
       return { codigo: cliente.codigo, senha };
     } catch (err) {
       if (err.code !== "auth/user-not-found") throw err;

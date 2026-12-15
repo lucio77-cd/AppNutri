@@ -58,6 +58,10 @@ body.pagina-area-cliente {
 .painel-login .campo input { min-height: 48px; border-color: var(--cliente-borda); }
 .painel-login .btn, .area-cliente .btn { background: var(--cliente-primaria); }
 .painel-login .btn:hover, .area-cliente .btn:hover { background: var(--cliente-primaria-escura); }
+/* Botão secundário: sem isto, o fundo verde de `.area-cliente .btn` vencia e o texto verde sumia. */
+.painel-login .btn-secundario, .area-cliente .btn-secundario { background: transparent; color: var(--cliente-primaria); border: 1px solid var(--cliente-primaria); }
+.painel-login .btn-secundario:hover, .area-cliente .btn-secundario:hover { background: rgba(23, 107, 85, .08); }
+.area-cliente .card > .btn + .btn { margin-top: 8px; }
 .painel-login button:disabled { opacity: .65; cursor: wait; }
 .ajuda-login { margin: 18px 0; }
 .link-secundario { color: var(--cliente-primaria); font-size: 14px; font-weight: 650; }

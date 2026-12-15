@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23176b55'/%3E%3Cpath d='M16 8v16M8 16h16' stroke='white' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
   <title>Login — Nutricionista</title>
   <link rel="stylesheet" href="/css/base.css">
   <link rel="stylesheet" href="/css/nutri.css">
@@ -21,13 +22,14 @@
           <input type="password" id="senha" required>
         </div>
         <button type="submit" class="btn">Entrar</button>
-        <p id="msgErro" class="erro escondido"></p>
+        <button type="button" class="btn btn-secundario" id="btnEsqueci" style="margin-top: 8px;">Esqueci minha senha</button>
+        <p id="msgErro" class="erro escondido" role="alert"></p>
       </form>
     </div>
   </div>
 
   <script type="module">
-    import { loginNutricionista } from "/shared/auth.js";
+    import { loginNutricionista, enviarRedefinicaoSenha } from "/shared/auth.js";
 
     const form = document.getElementById("formLogin");
     const msgErro = document.getElementById("msgErro");
@@ -44,8 +46,27 @@
         window.location.href = "/nutri/dashboard.html";
       } catch (err) {
         msgErro.textContent = "E-mail ou senha incorretos.";
+        msgErro.style.color = "";
         msgErro.classList.remove("escondido");
       }
+    });
+
+    // Recuperação de senha por e-mail. A resposta é a mesma exista ou não o e-mail
+    // (não revela quais e-mails estão cadastrados).
+    document.getElementById("btnEsqueci").addEventListener("click", async () => {
+      const campo = document.getElementById("email");
+      msgErro.classList.add("escondido");
+      if (!campo.value.trim() || !campo.checkValidity()) {
+        msgErro.textContent = "Digite seu e-mail no campo acima e clique de novo em \"Esqueci minha senha\".";
+        msgErro.style.color = "";
+        msgErro.classList.remove("escondido");
+        campo.focus();
+        return;
+      }
+      try { await enviarRedefinicaoSenha(campo.value.trim()); } catch (err) { console.error(err.code || err); }
+      msgErro.textContent = "Se este e-mail estiver cadastrado, enviamos um link para criar uma nova senha. Confira também o spam.";
+      msgErro.style.color = "var(--cor-primaria)";
+      msgErro.classList.remove("escondido");
     });
   </script>
 </body>

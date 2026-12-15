@@ -11,6 +11,7 @@
 import { auth } from "./firebase-config.js";
 import {
   signInWithEmailAndPassword,
+  sendPasswordResetEmail,
   EmailAuthProvider,
   reauthenticateWithCredential,
   updatePassword,
@@ -25,6 +26,12 @@ function codigoParaEmail(codigo) {
 export async function loginNutricionista(email, senha) {
   const cred = await signInWithEmailAndPassword(auth, email, senha);
   return cred.user;
+}
+
+// "Esqueci minha senha" da nutricionista: o Firebase envia um link por e-mail.
+// Só serve para a conta dela (e-mail real); clientes usam "Nova senha" no dashboard.
+export function enviarRedefinicaoSenha(email) {
+  return sendPasswordResetEmail(auth, email);
 }
 
 export async function loginCliente(codigo, senha) {
