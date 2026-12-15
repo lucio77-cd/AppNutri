@@ -44,6 +44,21 @@ function texto(valor, max) {
   return String(valor ?? "").trim().slice(0, max);
 }
 
+// Trilha de auditoria: clientes/{id}/auditLog (só o Admin SDK escreve aqui;
+// a leitura é da nutricionista, pelas regras). Falha de log nunca derruba a ação.
+async function registrarAuditoria(clienteId, acao, detalhes) {
+  try {
+    await admin.firestore().collection("clientes").doc(clienteId).collection("auditLog").add({
+      acao,
+      detalhes: detalhes || null,
+      por: UID_NUTRICIONISTA,
+      em: admin.firestore.FieldValue.serverTimestamp(),
+    });
+  } catch (err) {
+    console.error("Falha ao registrar auditoria", acao, err);
+  }
+}
+
 // Cria a conta de login tentando códigos até achar um livre.
 async function criarContaComCodigoLivre(senha) {
   for (let tentativa = 0; tentativa < 8; tentativa++) {
@@ -91,6 +106,7 @@ exports.criarCliente = onCall(async (request) => {
       statusAcompanhamento: "ativo",
       criadoEm: admin.firestore.FieldValue.serverTimestamp(),
     });
+    await registrarAuditoria(ref.id, "cliente_criado", null);
     return { clienteId: ref.id, codigo, senha };
   } catch (err) {
     // Desfaz a conta para não sobrar login sem cadastro.
@@ -123,6 +139,7 @@ exports.redefinirSenhaCliente = onCall(async (request) => {
       await admin.auth().updateUser(cliente.authUid, { password: senha });
       // Derruba sessões abertas com a senha antiga (ex.: celular perdido).
       await admin.auth().revokeRefreshTokens(cliente.authUid);
+      await registrarAuditoria(clienteId, "senha_redefinida", null);
       return { codigo: cliente.codigo, senha };
     } catch (err) {
       if (err.code !== "auth/user-not-found") throw err;
@@ -152,5 +169,50 @@ exports.redefinirSenhaCliente = onCall(async (request) => {
     codigo = criada.codigo;
   }
   await ref.update({ authUid: uid, codigo });
+  await registrarAuditoria(clienteId, "senha_redefinida", { contaReparada: true });
   return { codigo, senha };
+});
+
+// ------------------------------------------------------------
+// definirStatusCliente: ativo | suspenso | excluido (arquivado).
+// Além do cadastro, DESATIVA a conta de login quando o cliente não está ativo
+// e derruba as sessões abertas; reativa ao voltar para "ativo".
+// ------------------------------------------------------------
+exports.definirStatusCliente = onCall(async (request) => {
+  exigirNutricionista(request);
+
+  const clienteId = texto(request.data && request.data.clienteId, 128);
+  const status = texto(request.data && request.data.status, 20);
+  if (!clienteId) throw new HttpsError("invalid-argument", "Cliente não informado.");
+  if (!["ativo", "suspenso", "excluido"].includes(status)) {
+    throw new HttpsError("invalid-argument", "Status inválido.");
+  }
+
+  const ref = admin.firestore().collection("clientes").doc(clienteId);
+  const snap = await ref.get();
+  if (!snap.exists) throw new HttpsError("not-found", "Cliente não encontrado.");
+  const cliente = snap.data();
+  const FieldValue = admin.firestore.FieldValue;
+
+  const dados = {
+    ativo: status === "ativo",
+    statusAcompanhamento: status,
+    statusAtualizadoEm: FieldValue.serverTimestamp(),
+  };
+  if (status === "excluido") dados.arquivadoEm = FieldValue.serverTimestamp();
+  else dados.arquivadoEm = FieldValue.delete();
+
+  // Primeiro a conta de login (se falhar, nada mudou); depois o cadastro.
+  if (cliente.authUid) {
+    try {
+      await admin.auth().updateUser(cliente.authUid, { disabled: status !== "ativo" });
+      if (status !== "ativo") await admin.auth().revokeRefreshTokens(cliente.authUid);
+    } catch (err) {
+      if (err.code !== "auth/user-not-found") throw err;
+      // Cadastro órfão: sem conta para desativar; segue só com o cadastro.
+    }
+  }
+  await ref.update(dados);
+  await registrarAuditoria(clienteId, "status_alterado", { de: cliente.statusAcompanhamento || null, para: status });
+  return { ok: true };
 });

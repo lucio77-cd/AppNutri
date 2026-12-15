@@ -66,7 +66,9 @@
         window.location.replace("/cliente/inicio.html");
       } catch (erro) {
         console.error("Falha no acesso do cliente:", erro.code || erro);
-        msgErro.textContent = "Código ou senha incorretos. Confira os dados e tente novamente.";
+        msgErro.textContent = erro && erro.code === "auth/user-disabled"
+          ? "Este acesso está desativado. Fale com sua nutricionista."
+          : "Código ou senha incorretos. Confira os dados e tente novamente.";
         msgErro.classList.remove("escondido");
         btn.disabled = false;
         btn.textContent = "Entrar";

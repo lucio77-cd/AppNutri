@@ -155,11 +155,10 @@ service cloud.firestore {
         allow delete: if false;
       }
 
-      // Trilha de auditoria
+      // Trilha de auditoria: escrita só pelas Cloud Functions (Admin SDK ignora as regras).
       match /auditLog/{logId} {
         allow read: if isNutri();
-        allow create: if isNutri() || isDono(id);
-        allow update, delete: if false;
+        allow write: if false;
       }
     }
   }

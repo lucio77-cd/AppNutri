@@ -43,24 +43,22 @@ export async function listarTodosClientes() {
 }
 
 // Suspende ou retoma o acompanhamento sem apagar o histórico clínico.
+// Mudança de status passa pela Cloud Function: ela também desativa/reativa a
+// conta de login do cliente (e derruba sessões) e registra na trilha de auditoria.
+async function definirStatus(clienteId, status) {
+  await httpsCallable(functions, "definirStatusCliente")({ clienteId, status });
+}
+
 export async function alterarStatusCliente(clienteId, status) {
   if (!["ativo", "suspenso"].includes(status)) {
     throw new Error("Status de acompanhamento inválido.");
   }
-  await updateDoc(doc(db, "clientes", clienteId), {
-    ativo: status === "ativo",
-    statusAcompanhamento: status,
-    statusAtualizadoEm: serverTimestamp(),
-  });
+  await definirStatus(clienteId, status);
 }
 
 // "Excluir" na interface significa arquivar: preserva prontuário e histórico.
 export async function arquivarCliente(clienteId) {
-  await updateDoc(doc(db, "clientes", clienteId), {
-    ativo: false,
-    statusAcompanhamento: "excluido",
-    arquivadoEm: serverTimestamp(),
-  });
+  await definirStatus(clienteId, "excluido");
 }
 
 // Busca um cliente específico — para abrir a página dele.

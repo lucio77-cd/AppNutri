@@ -4,7 +4,7 @@ Acompanhamento nutricional: área da nutricionista (`/nutri`) e área do cliente
 
 ## Implantação (nesta ordem)
 
-A criação de contas de cliente e a redefinição de senha rodam em **Cloud Functions** (`functions/`). O site novo chama essas funções, então **publique as funções antes (ou junto) do site**.
+A criação de contas de cliente e a redefinição de senha rodam em **Cloud Functions** (`functions/`). O site novo chama essas funções, então **publique as funções antes (ou junto) do site**. O mesmo vale para suspender, arquivar e restaurar clientes (`definirStatusCliente`): a função também desativa ou reativa o login do cliente e grava a trilha de auditoria em `clientes/{id}/auditLog` (leitura só da nutricionista).
 
 1. Plano **Blaze** no projeto Firebase (obrigatório para Cloud Functions; há cota gratuita mensal).
 2. Instalar e publicar:

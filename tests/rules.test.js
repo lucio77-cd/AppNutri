@@ -255,9 +255,10 @@ describe("consentimento LGPD", () => {
 });
 
 describe("trilha de auditoria", () => {
-  test("cliente e nutricionista criam registros; ninguém edita ou apaga", async () => {
-    await assertSucceeds(cliente("cli1").doc("clientes/c1/auditLog/l1").set({ acao: "x" }));
-    await assertSucceeds(nutri().doc("clientes/c1/auditLog/l2").set({ acao: "y" }));
+  test("ninguém grava pelo navegador (só as Cloud Functions); ninguém edita ou apaga", async () => {
+    await assertFails(cliente("cli1").doc("clientes/c1/auditLog/l1").set({ acao: "x" }));
+    await assertFails(nutri().doc("clientes/c1/auditLog/l2").set({ acao: "y" }));
+    await env.withSecurityRulesDisabled((ctx) => ctx.firestore().doc("clientes/c1/auditLog/l1").set({ acao: "x" }));
     await assertFails(nutri().doc("clientes/c1/auditLog/l1").update({ acao: "z" }));
     await assertFails(nutri().doc("clientes/c1/auditLog/l1").delete());
   });
