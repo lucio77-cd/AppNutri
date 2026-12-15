@@ -20,3 +20,15 @@ A criação de contas de cliente e a redefinição de senha rodam em **Cloud Fun
 5. Cadastros antigos que ficaram sem login (falha do fluxo anterior) são reparados pelo botão **Nova senha**.
 
 O UID da nutricionista precisa ser o mesmo em `shared/firebase-config.js`, `firestore.rules` e `functions/index.js`.
+
+## Testes das regras do Firestore
+
+Os testes em `tests/` conferem, contra o emulador do Firestore, quem pode ler/escrever o quê (cliente x nutricionista, consentimento LGPD, check-ins, anamnese, trilha de auditoria). Precisam de **Java** instalado.
+
+```bash
+cd tests
+npm install
+npm test
+```
+
+Rode sempre que mexer em `firestore.rules`.

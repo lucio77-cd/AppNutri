@@ -1,0 +1,13 @@
+{
+  "name": "appnutri-tests",
+  "private": true,
+  "description": "Testes das regras do Firestore (emulador)",
+  "scripts": {
+    "test": "firebase emulators:exec --only firestore --project demo-appnutri \"node --test rules.test.js\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^3.0.4",
+    "firebase": "^10.14.0",
+    "firebase-tools": "^13.29.0"
+  }
+}
