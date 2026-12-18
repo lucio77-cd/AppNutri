@@ -15,7 +15,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
 import { getFirestore } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
-import { getFunctions } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-functions.js";
 
 export const firebaseConfig = {
   apiKey: "AIzaSyDUSSCIyY_mgtxNh2aZIsoQ0bLCpw_BBo0",
@@ -30,7 +29,7 @@ export const firebaseConfig = {
 // UID da nutricionista no Firebase Authentication.
 //
 // ATENÇÃO: esse mesmo UID também precisa estar, IGUALZINHO, em
-// firestore.rules (função isNutri()) e em functions/index.js. Se recriar a
+// firestore.rules (função isNutri()) e em api/_lib/servico.js. Se recriar a
 // conta dela e o UID mudar, atualize nos TRÊS lugares.
 // ============================================================
 export const UID_NUTRICIONISTA = "Tzcb9pugJvN57n5YI1TUQ5zRu4h1";
@@ -39,4 +38,3 @@ const app = initializeApp(firebaseConfig);
 
 export const db = getFirestore(app);
 export const auth = getAuth(app);
-export const functions = getFunctions(app); // Cloud Functions (criarCliente, redefinirSenhaCliente)

@@ -6,7 +6,7 @@
 // (ele nunca precisa saber que aquilo é um e-mail).
 //
 // A CRIAÇÃO de contas de cliente não acontece mais aqui: ela é feita pela
-// Cloud Function `criarCliente` (ver shared/db.js e functions/index.js).
+// servidor, em /api/criar-cliente (ver shared/db.js e api/_lib/servico.js).
 
 import { auth } from "./firebase-config.js";
 import {

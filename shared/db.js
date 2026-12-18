@@ -3,12 +3,42 @@
 // Todas as leituras e escritas no Firestore passam por aqui. Se um dia a
 // estrutura de dados mudar, você corrige num lugar só, não em cada página.
 
-import { db, functions } from "./firebase-config.js";
+import { db, auth } from "./firebase-config.js";
 import {
   collection, doc, addDoc, setDoc, getDoc, getDocs, updateDoc, writeBatch,
   query, where, orderBy, limit, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
-import { httpsCallable } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-functions.js";
+
+// ============================================================
+// API DO SERVIDOR (/api, funções serverless da Vercel)
+// ============================================================
+// Operações que exigem o Admin SDK (criar login, trocar senha, desativar conta).
+// O servidor confere o token de login e só aceita a nutricionista.
+async function chamarApi(caminho, corpo) {
+  const usuario = auth.currentUser;
+  if (!usuario) throw new Error("Faça login novamente.");
+  let resposta;
+  try {
+    resposta = await fetch(`/api/${caminho}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${await usuario.getIdToken()}`,
+      },
+      body: JSON.stringify(corpo || {}),
+    });
+  } catch (_) {
+    throw new Error("Sem conexão com o servidor. Verifique a internet e tente de novo.");
+  }
+  let dados = null;
+  try { dados = await resposta.json(); } catch (_) {}
+  if (!resposta.ok) {
+    const erro = new Error((dados && dados.error && dados.error.message) || "Não foi possível concluir a operação.");
+    erro.code = dados && dados.error && dados.error.code;
+    throw erro;
+  }
+  return dados;
+}
 
 // ============================================================
 // CLIENTES
@@ -19,20 +49,16 @@ import { httpsCallable } from "https://www.gstatic.com/firebasejs/10.13.0/fireba
 // Retorna { clienteId, codigo, senha } — a senha só existe neste retorno,
 // nunca é salva no Firestore. Mostre na tela para a nutricionista copiar.
 //
-// Tudo acontece na Cloud Function `criarCliente`: conta de login + documento
+// Tudo acontece no servidor (/api/criar-cliente): conta de login + documento
 // são criados juntos e, se algo falhar, nada fica pela metade.
 export async function cadastrarNovoCliente({ nome, dataNascimento, contato, objetivo }) {
-  const criar = httpsCallable(functions, "criarCliente");
-  const resposta = await criar({ nome, dataNascimento, contato, objetivo });
-  return resposta.data; // { clienteId, codigo, senha }
+  return chamarApi("criar-cliente", { nome, dataNascimento, contato, objetivo }); // { clienteId, codigo, senha }
 }
 
 // Gera uma NOVA senha para o cliente (perdeu a senha) e repara cadastros
 // antigos que ficaram sem conta de login. Retorna { codigo, senha }.
 export async function redefinirSenhaCliente(clienteId) {
-  const redefinir = httpsCallable(functions, "redefinirSenhaCliente");
-  const resposta = await redefinir({ clienteId });
-  return resposta.data;
+  return chamarApi("redefinir-senha-cliente", { clienteId });
 }
 
 // Lista todos os cadastros para a gestão da nutricionista, inclusive suspensos/arquivados.
@@ -43,10 +69,10 @@ export async function listarTodosClientes() {
 }
 
 // Suspende ou retoma o acompanhamento sem apagar o histórico clínico.
-// Mudança de status passa pela Cloud Function: ela também desativa/reativa a
+// Mudança de status passa pelo servidor: ele também desativa/reativa a
 // conta de login do cliente (e derruba sessões) e registra na trilha de auditoria.
 async function definirStatus(clienteId, status) {
-  await httpsCallable(functions, "definirStatusCliente")({ clienteId, status });
+  await chamarApi("definir-status-cliente", { clienteId, status });
 }
 
 export async function alterarStatusCliente(clienteId, status) {

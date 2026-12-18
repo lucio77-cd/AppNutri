@@ -7,7 +7,7 @@ rules_version = '2';
 // o conteúdo a partir de "service cloud.firestore" > "Publicar").
 //
 // O UID da nutricionista (função isNutri abaixo) precisa ser o mesmo de
-// shared/firebase-config.js (UID_NUTRICIONISTA) e de functions/index.js.
+// shared/firebase-config.js (UID_NUTRICIONISTA) e de api/_lib/servico.js.
 // Se recriar a conta dela e o UID mudar, atualize nos TRÊS lugares.
 // ============================================================
 
@@ -155,7 +155,7 @@ service cloud.firestore {
         allow delete: if false;
       }
 
-      // Trilha de auditoria: escrita só pelas Cloud Functions (Admin SDK ignora as regras).
+      // Trilha de auditoria: escrita só pelo servidor (/api) (Admin SDK ignora as regras).
       match /auditLog/{logId} {
         allow read: if isNutri();
         allow write: if false;

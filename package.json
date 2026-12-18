@@ -1,0 +1,9 @@
+{
+  "name": "appnutri",
+  "private": true,
+  "description": "AppNutri: site estático + funções serverless em /api (Vercel)",
+  "engines": { "node": "22.x" },
+  "dependencies": {
+    "firebase-admin": "^12.6.0"
+  }
+}

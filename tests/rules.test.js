@@ -255,7 +255,7 @@ describe("consentimento LGPD", () => {
 });
 
 describe("trilha de auditoria", () => {
-  test("ninguém grava pelo navegador (só as Cloud Functions); ninguém edita ou apaga", async () => {
+  test("ninguém grava pelo navegador (só o servidor /api); ninguém edita ou apaga", async () => {
     await assertFails(cliente("cli1").doc("clientes/c1/auditLog/l1").set({ acao: "x" }));
     await assertFails(nutri().doc("clientes/c1/auditLog/l2").set({ acao: "y" }));
     await env.withSecurityRulesDisabled((ctx) => ctx.firestore().doc("clientes/c1/auditLog/l1").set({ acao: "x" }));

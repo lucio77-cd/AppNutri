@@ -1,25 +1,21 @@
 # AppNutri
 
-Acompanhamento nutricional: área da nutricionista (`/nutri`) e área do cliente (`/cliente`), com Firebase (Auth + Firestore + Cloud Functions).
+Acompanhamento nutricional: área da nutricionista (`/nutri`) e área do cliente (`/cliente`), com Firebase (Auth + Firestore) e funções serverless na Vercel.
 
-## Implantação (nesta ordem)
+## Implantação (100% no plano gratuito)
 
-A criação de contas de cliente e a redefinição de senha rodam em **Cloud Functions** (`functions/`). O site novo chama essas funções, então **publique as funções antes (ou junto) do site**. O mesmo vale para suspender, arquivar e restaurar clientes (`definirStatusCliente`): a função também desativa ou reativa o login do cliente e grava a trilha de auditoria em `clientes/{id}/auditLog` (leitura só da nutricionista).
+Não precisa do plano Blaze do Firebase. O site é estático e as operações de administração (criar cliente, nova senha, suspender/arquivar/restaurar) rodam em **funções serverless da Vercel** (`api/`), que usam o Firebase Admin SDK. O servidor confere o token de login e só aceita a nutricionista. Suspender/arquivar desativa o login do cliente e a trilha de auditoria fica em `clientes/{id}/auditLog` (leitura só da nutricionista).
 
-1. Plano **Blaze** no projeto Firebase (obrigatório para Cloud Functions; há cota gratuita mensal).
-2. Instalar e publicar:
-   ```bash
-   npm i -g firebase-tools
-   firebase login
-   firebase use app-nutri-edd78
-   cd functions && npm install && cd ..
-   firebase deploy --only functions,firestore:rules
-   ```
-3. **Desligar o cadastro público** no Firebase Console: *Authentication → Settings → User actions* → desmarcar **"Enable create (sign-up)"**. As contas de cliente agora são criadas só pelo servidor (Admin SDK), que ignora essa trava.
-4. Cliente que perdeu a senha: na lista de clientes, botão **Nova senha** (gera uma senha nova e mostra para você enviar ao cliente). O cliente também pode trocar a própria senha em *Perfil → Alterar senha*.
-5. Cadastros antigos que ficaram sem login (falha do fluxo anterior) são reparados pelo botão **Nova senha**.
+> Atenção: o plano gratuito da Vercel (Hobby) é voltado a uso pessoal/não comercial. Se o app passar a ser usado comercialmente, confira os termos da Vercel ou migre as funções de `api/` para outro serviço (ex.: Cloudflare Pages Functions).
 
-O UID da nutricionista precisa ser o mesmo em `shared/firebase-config.js`, `firestore.rules` e `functions/index.js`.
+1. **Chave de serviço do Firebase:** Console do Firebase → Configurações do projeto → *Contas de serviço* → *Gerar nova chave privada*. É um arquivo JSON **secreto**: não coloque no GitHub nem mande por chat.
+2. **Vercel:** projeto → *Settings → Environment Variables* → crie `FIREBASE_SERVICE_ACCOUNT` (Production, Preview) com o conteúdo inteiro do JSON (ou ele em base64). Faça um novo deploy.
+3. **Regras do Firestore** (gratuito): cole `firestore.rules` em *Firestore → Regras → Publicar*, ou use `firebase deploy --only firestore:rules`.
+4. **Desligar o cadastro público:** *Authentication → Settings → User actions* → desmarcar **"Enable create (sign-up)"**. As contas de cliente são criadas só pelo servidor, que ignora essa trava.
+5. **Restringir a chave de API web** (Google Cloud Console → Credenciais) ao domínio do site, e conferir *Authentication → Settings → Authorized domains*.
+6. Cliente que perdeu a senha: botão **Nova senha** na lista de clientes (gera uma senha nova e mostra para você enviar). O cliente também troca a própria senha em *Perfil → Alterar senha*. Cadastros antigos sem login são reparados pelo mesmo botão.
+
+O UID da nutricionista precisa ser o mesmo em `shared/firebase-config.js`, `firestore.rules` e `api/_lib/servico.js`.
 
 ## Testes das regras do Firestore
 

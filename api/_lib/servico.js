@@ -1,19 +1,18 @@
-// functions/index.js
+// api/_lib/servico.js
 //
-// Cloud Functions do AppNutri. A criação de contas de cliente acontece AQUI
-// (Admin SDK), e não mais no navegador. Assim:
+// Operações administrativas do AppNutri, executadas no SERVIDOR (funções
+// serverless da Vercel em /api, com o Admin SDK) e não no navegador. Assim:
 //  - o cadastro público (signUp) do Firebase Auth pode ficar DESLIGADO;
 //  - conta + documento do cliente são criados juntos, com desfazimento se algo falhar;
 //  - código e senha vêm de um gerador criptográfico;
-//  - a nutricionista consegue gerar uma nova senha para quem perdeu a dela.
+//  - a nutricionista consegue gerar uma nova senha para quem perdeu a dela;
+//  - suspender/arquivar desativa o login do cliente de verdade.
+//
+// Não precisa do plano Blaze do Firebase: só de uma chave de serviço guardada
+// nas variáveis de ambiente da Vercel (ver README).
 
-const { onCall, HttpsError } = require("firebase-functions/v2/https");
-const { setGlobalOptions } = require("firebase-functions/v2");
 const admin = require("firebase-admin");
 const crypto = require("crypto");
-
-admin.initializeApp();
-setGlobalOptions({ maxInstances: 5 });
 
 // Mesmo UID usado em shared/firebase-config.js e firestore.rules.
 const UID_NUTRICIONISTA = "Tzcb9pugJvN57n5YI1TUQ5zRu4h1";
@@ -34,9 +33,16 @@ function codigoParaEmail(codigo) {
   return `${codigo.toLowerCase()}@clientes.appnutri.local`;
 }
 
+class ApiError extends Error {
+  constructor(code, message) {
+    super(message);
+    this.code = code;
+  }
+}
+
 function exigirNutricionista(request) {
   if (!request.auth || request.auth.uid !== UID_NUTRICIONISTA) {
-    throw new HttpsError("permission-denied", "Apenas a nutricionista pode executar esta ação.");
+    throw new ApiError("permission-denied", "Apenas a nutricionista pode executar esta ação.");
   }
 }
 
@@ -74,19 +80,19 @@ async function criarContaComCodigoLivre(senha) {
       throw err;
     }
   }
-  throw new HttpsError("resource-exhausted", "Não foi possível gerar um código de acesso livre. Tente de novo.");
+  throw new ApiError("resource-exhausted", "Não foi possível gerar um código de acesso livre. Tente de novo.");
 }
 
 // ------------------------------------------------------------
 // criarCliente: conta de login + documento do cliente, juntos.
 // Retorna { clienteId, codigo, senha } — a senha não é guardada em lugar nenhum.
 // ------------------------------------------------------------
-exports.criarCliente = onCall(async (request) => {
+async function criarCliente(request) {
   exigirNutricionista(request);
 
   const d = request.data || {};
   const nome = texto(d.nome, 120);
-  if (!nome) throw new HttpsError("invalid-argument", "Informe o nome do cliente.");
+  if (!nome) throw new ApiError("invalid-argument", "Informe o nome do cliente.");
 
   const senha = gerarSenha();
   const { codigo, uid } = await criarContaComCodigoLivre(senha);
@@ -112,24 +118,24 @@ exports.criarCliente = onCall(async (request) => {
     // Desfaz a conta para não sobrar login sem cadastro.
     await admin.auth().deleteUser(uid).catch(() => {});
     console.error("Falha ao gravar o cliente; conta desfeita.", err);
-    throw new HttpsError("internal", "Não foi possível criar o cliente. Nada foi salvo.");
+    throw new ApiError("internal", "Não foi possível criar o cliente. Nada foi salvo.");
   }
-});
+}
 
 // ------------------------------------------------------------
 // redefinirSenhaCliente: gera uma senha nova para o cliente.
 // Também repara cadastros antigos "órfãos" (sem conta de login).
 // Retorna { codigo, senha }.
 // ------------------------------------------------------------
-exports.redefinirSenhaCliente = onCall(async (request) => {
+async function redefinirSenhaCliente(request) {
   exigirNutricionista(request);
 
   const clienteId = texto(request.data && request.data.clienteId, 128);
-  if (!clienteId) throw new HttpsError("invalid-argument", "Cliente não informado.");
+  if (!clienteId) throw new ApiError("invalid-argument", "Cliente não informado.");
 
   const ref = admin.firestore().collection("clientes").doc(clienteId);
   const snap = await ref.get();
-  if (!snap.exists) throw new HttpsError("not-found", "Cliente não encontrado.");
+  if (!snap.exists) throw new ApiError("not-found", "Cliente não encontrado.");
   const cliente = snap.data();
 
   const senha = gerarSenha();
@@ -171,26 +177,26 @@ exports.redefinirSenhaCliente = onCall(async (request) => {
   await ref.update({ authUid: uid, codigo });
   await registrarAuditoria(clienteId, "senha_redefinida", { contaReparada: true });
   return { codigo, senha };
-});
+}
 
 // ------------------------------------------------------------
 // definirStatusCliente: ativo | suspenso | excluido (arquivado).
 // Além do cadastro, DESATIVA a conta de login quando o cliente não está ativo
 // e derruba as sessões abertas; reativa ao voltar para "ativo".
 // ------------------------------------------------------------
-exports.definirStatusCliente = onCall(async (request) => {
+async function definirStatusCliente(request) {
   exigirNutricionista(request);
 
   const clienteId = texto(request.data && request.data.clienteId, 128);
   const status = texto(request.data && request.data.status, 20);
-  if (!clienteId) throw new HttpsError("invalid-argument", "Cliente não informado.");
+  if (!clienteId) throw new ApiError("invalid-argument", "Cliente não informado.");
   if (!["ativo", "suspenso", "excluido"].includes(status)) {
-    throw new HttpsError("invalid-argument", "Status inválido.");
+    throw new ApiError("invalid-argument", "Status inválido.");
   }
 
   const ref = admin.firestore().collection("clientes").doc(clienteId);
   const snap = await ref.get();
-  if (!snap.exists) throw new HttpsError("not-found", "Cliente não encontrado.");
+  if (!snap.exists) throw new ApiError("not-found", "Cliente não encontrado.");
   const cliente = snap.data();
   const FieldValue = admin.firestore.FieldValue;
 
@@ -215,4 +221,6 @@ exports.definirStatusCliente = onCall(async (request) => {
   await ref.update(dados);
   await registrarAuditoria(clienteId, "status_alterado", { de: cliente.statusAcompanhamento || null, para: status });
   return { ok: true };
-});
+}
+
+module.exports = { ApiError, UID_NUTRICIONISTA, criarCliente, redefinirSenhaCliente, definirStatusCliente };
