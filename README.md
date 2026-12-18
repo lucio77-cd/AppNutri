@@ -2,6 +2,10 @@
 
 Acompanhamento nutricional: área da nutricionista (`/nutri`) e área do cliente (`/cliente`), com Firebase (Auth + Firestore) e funções serverless na Vercel.
 
+## Área da nutricionista
+
+Menu: **Início** (visão do dia: consultas, alertas, cobranças em atraso, números do mês), **Clientes**, **Agenda**, **Financeiro** (cobranças, recebimentos, resumo mensal, CSV), **Meu perfil** (dados profissionais, chave Pix, trocar senha) e **Configurações** (valores e planos, alertas, modelos de cardápio, cópia de segurança em JSON). Dados novos: `config/nutricionista`, `financeiro/{id}` e `agenda/{id}` (regras: só a nutricionista).
+
 ## Implantação (100% no plano gratuito)
 
 Não precisa do plano Blaze do Firebase. O site é estático e as operações de administração (criar cliente, nova senha, suspender/arquivar/restaurar) rodam em **funções serverless da Vercel** (`api/`), que usam o Firebase Admin SDK. O servidor confere o token de login e só aceita a nutricionista. Suspender/arquivar desativa o login do cliente e a trilha de auditoria fica em `clientes/{id}/auditLog` (leitura só da nutricionista).

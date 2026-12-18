@@ -47,6 +47,28 @@ service cloud.firestore {
       allow read, write: if isNutri();
     }
 
+    // ---------- Financeiro e agenda (só a nutricionista) ----------
+
+    match /financeiro/{lancId} {
+      allow read, delete: if isNutri();
+      allow create, update: if isNutri()
+        && request.resource.data.valor is number
+        && request.resource.data.valor > 0
+        && request.resource.data.valor < 1000000
+        && request.resource.data.status in ['pendente', 'pago']
+        && request.resource.data.vencimento is string
+        && request.resource.data.vencimento.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    match /agenda/{itemId} {
+      allow read, delete: if isNutri();
+      allow create, update: if isNutri()
+        && request.resource.data.status in ['agendada', 'realizada', 'cancelada', 'faltou']
+        && request.resource.data.data is string
+        && request.resource.data.data.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && request.resource.data.hora is string;
+    }
+
     // ---------- Cliente ----------
 
     match /clientes/{id} {

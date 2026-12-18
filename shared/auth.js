@@ -53,6 +53,9 @@ export async function alterarSenhaCliente(senhaAtual, novaSenha) {
   await updatePassword(user, novaSenha);
 }
 
+// Qualquer usuário logado com e-mail (a nutricionista também) troca a própria senha.
+export const alterarSenha = alterarSenhaCliente;
+
 export function logout() {
   return signOut(auth);
 }

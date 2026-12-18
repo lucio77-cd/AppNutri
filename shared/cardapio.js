@@ -7,8 +7,11 @@
 
 import { obterCardapioVigente, listarUltimosCheckins, obterCliente } from "./db.js";
 
-// Limites dos alertas (fixos por enquanto).
-const DIAS_SEM_CHECKIN_ALERTA = 2;
+// Limites dos alertas. O de check-in vem das Configurações (padrão: 2 dias).
+let DIAS_SEM_CHECKIN_ALERTA = 2;
+export function configurarAlertas({ diasSemCheckin } = {}) {
+  if (Number.isFinite(diasSemCheckin) && diasSemCheckin >= 1) DIAS_SEM_CHECKIN_ALERTA = diasSemCheckin;
+}
 const ADESAO_MINIMA = 50; // %
 const DIAS_AVISO_VENCIMENTO = 3;
 const DIAS_AVISO_CONSULTA = 2;

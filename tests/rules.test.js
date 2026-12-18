@@ -268,3 +268,39 @@ describe("trilha de auditoria", () => {
     await assertFails(cliente("cli1").doc("clientes/c1/auditLog/l1").get());
   });
 });
+
+describe("financeiro e agenda (só a nutricionista)", () => {
+  const lanc = { clienteNome: "A", valor: 150, vencimento: "2026-12-20", status: "pendente", pagoEm: null };
+  const comp = { clienteNome: "A", data: "2026-12-20", hora: "09:00", status: "agendada" };
+
+  test("nutricionista cria, lê, atualiza e apaga lançamentos", async () => {
+    await assertSucceeds(nutri().doc("financeiro/l1").set(lanc));
+    await assertSucceeds(nutri().doc("financeiro/l1").get());
+    await assertSucceeds(nutri().doc("financeiro/l1").update({ status: "pago", pagoEm: "2026-12-21" }));
+    await assertSucceeds(nutri().doc("financeiro/l1").delete());
+  });
+  test("cliente e visitante não acessam o financeiro", async () => {
+    await env.withSecurityRulesDisabled((ctx) => ctx.firestore().doc("financeiro/l1").set(lanc));
+    await assertFails(cliente("cli1").doc("financeiro/l1").get());
+    await assertFails(cliente("cli1").doc("financeiro/l2").set(lanc));
+    await assertFails(env.unauthenticatedContext().firestore().doc("financeiro/l1").get());
+  });
+  test("lançamento inválido é recusado (valor, status, data)", async () => {
+    await assertFails(nutri().doc("financeiro/x").set({ ...lanc, valor: 0 }));
+    await assertFails(nutri().doc("financeiro/x").set({ ...lanc, valor: "150" }));
+    await assertFails(nutri().doc("financeiro/x").set({ ...lanc, status: "talvez" }));
+    await assertFails(nutri().doc("financeiro/x").set({ ...lanc, vencimento: "20/12/2026" }));
+  });
+  test("agenda: só a nutricionista; status e data válidos", async () => {
+    await assertSucceeds(nutri().doc("agenda/a1").set(comp));
+    await assertSucceeds(nutri().doc("agenda/a1").update({ status: "realizada" }));
+    await assertFails(nutri().doc("agenda/a2").set({ ...comp, status: "sumiu" }));
+    await assertFails(nutri().doc("agenda/a2").set({ ...comp, data: "amanhã" }));
+    await assertFails(cliente("cli1").doc("agenda/a1").get());
+    await assertFails(cliente("cli1").doc("agenda/a3").set(comp));
+  });
+  test("configuração da nutricionista: só ela lê e grava", async () => {
+    await assertSucceeds(nutri().doc("config/nutricionista").set({ perfil: { nome: "N" } }, { merge: true }));
+    await assertFails(cliente("cli1").doc("config/nutricionista").get());
+  });
+});

@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23176b55'/%3E%3Cpath d='M16 8v16M8 16h16' stroke='white' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+  <title>Agenda — Nutricionista</title>
+  <link rel="stylesheet" href="/css/base.css">
+  <link rel="stylesheet" href="/css/nutri.css">
+</head>
+<body>
+  <header id="menuNutri" class="menu-nutri"></header>
+  <div class="container largo">
+    <div class="pagina-titulo">
+      <h1>Agenda</h1>
+      <button class="btn" id="btnNova">+ Nova consulta</button>
+    </div>
+
+    <div class="card escondido" id="cardForm">
+      <h2>Nova consulta</h2>
+      <form id="formConsulta">
+        <div class="formulario-grade">
+          <div class="campo inteira"><label for="cliente">Cliente</label>
+            <select id="cliente"><option value="">Carregando...</option></select></div>
+          <div class="campo"><label for="data">Data</label><input type="date" id="data" required></div>
+          <div class="campo"><label for="hora">Hora</label><input type="time" id="hora" required></div>
+          <div class="campo"><label for="tipo">Tipo</label><select id="tipo"></select></div>
+          <div class="campo"><label for="duracao">Duração (min)</label><input type="number" id="duracao" min="10" max="480" step="5" value="60"></div>
+          <div class="campo inteira"><label for="obs">Observações</label><input type="text" id="obs" maxlength="300"></div>
+        </div>
+        <button type="submit" class="btn">Salvar consulta</button>
+        <button type="button" class="btn btn-secundario" id="btnCancelar" style="margin-top:8px;">Cancelar</button>
+        <p id="msgForm" class="erro escondido" role="alert"></p>
+      </form>
+    </div>
+
+    <div class="barra-filtros">
+      <select id="filtro" aria-label="Período">
+        <option value="proximas">Próximas consultas</option>
+        <option value="passadas">Histórico</option>
+      </select>
+    </div>
+    <div id="lista"><p class="vazio">Carregando...</p></div>
+  </div>
+
+  <script type="module">
+    import { iniciarPaginaNutri } from "/shared/nutri-app.js";
+    import { escaparHtml, hojeISO, formatarDataISO, linkWhatsapp } from "/shared/util.js";
+    import { listarTodosClientes } from "/shared/db.js";
+    import { obterConfig, listarAgenda, criarCompromisso, atualizarCompromisso, excluirCompromisso, TIPOS_CONSULTA, STATUS_AGENDA } from "/shared/nutri-db.js";
+
+    const $ = (id) => document.getElementById(id);
+    let clientes = [];
+    let agenda = [];
+    let nomeNutri = "";
+
+    $("tipo").innerHTML = Object.entries(TIPOS_CONSULTA).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
+
+    function abrirForm() {
+      $("data").value = hojeISO();
+      $("cardForm").classList.remove("escondido");
+      $("cardForm").scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    $("btnNova").addEventListener("click", abrirForm);
+    $("btnCancelar").addEventListener("click", () => $("cardForm").classList.add("escondido"));
+    $("filtro").addEventListener("change", desenhar);
+
+    function diaSemana(iso) {
+      return new Date(`${iso}T00:00:00`).toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long" });
+    }
+
+    function desenhar() {
+      const hoje = hojeISO();
+      const proximas = $("filtro").value === "proximas";
+      let itens = agenda.filter((a) => (proximas ? a.data >= hoje && a.status === "agendada" : a.data < hoje || a.status !== "agendada"));
+      itens.sort((a, b) => `${a.data}${a.hora}`.localeCompare(`${b.data}${b.hora}`) * (proximas ? 1 : -1));
+      if (!itens.length) {
+        $("lista").innerHTML = `<div class="card"><p class="vazio">${proximas ? "Nenhuma consulta marcada. Use “+ Nova consulta”." : "Nada no histórico ainda."}</p></div>`;
+        return;
+      }
+      let html = "";
+      let diaAtual = "";
+      for (const a of itens) {
+        if (a.data !== diaAtual) {
+          if (diaAtual) html += "</div>";
+          diaAtual = a.data;
+          html += `<h3 class="dia-titulo">${escaparHtml(diaSemana(a.data))}${a.data === hoje ? " (hoje)" : ""}</h3><div class="card">`;
+        }
+        const cli = clientes.find((c) => c.id === a.clienteId);
+        const zap = cli ? linkWhatsapp(cli.contato && cli.contato.telefone, `Olá, ${(cli.nome || "").split(" ")[0]}! Passando para lembrar da nossa consulta em ${formatarDataISO(a.data)} às ${a.hora}. ${nomeNutri}`.trim()) : null;
+        html += `<div class="cliente-linha" style="cursor:default;align-items:flex-start;">
+          <div class="cliente-info"><div class="cliente-nome">${escaparHtml(a.hora)} — ${escaparHtml(a.clienteNome || "Sem cliente")}</div>
+            <div class="cliente-objetivo">${escaparHtml(TIPOS_CONSULTA[a.tipo] || "Consulta")} · ${Number(a.duracaoMin) || 60} min${a.obs ? " · " + escaparHtml(a.obs) : ""}</div>
+            <div class="linha-acoes">
+              ${a.status === "agendada" ? `
+                <button class="btn btn-pequeno" data-ac="realizada" data-id="${escaparHtml(a.id)}">Realizada</button>
+                <button class="btn btn-secundario btn-pequeno" data-ac="faltou" data-id="${escaparHtml(a.id)}">Faltou</button>
+                <button class="btn btn-secundario btn-pequeno" data-ac="cancelada" data-id="${escaparHtml(a.id)}">Cancelar</button>
+                ${zap ? `<a class="btn btn-secundario btn-pequeno" href="${zap}" target="_blank" rel="noopener">Lembrar no WhatsApp</a>` : ""}`
+              : `<button class="btn btn-secundario btn-pequeno" data-ac="agendada" data-id="${escaparHtml(a.id)}">Reabrir</button>`}
+              ${a.status === "realizada" ? `<a class="btn btn-secundario btn-pequeno" href="/nutri/financeiro.html?novo=1&cliente=${encodeURIComponent(a.clienteId || "")}&tipo=${encodeURIComponent(a.tipo === "primeira" ? "consulta" : "retorno")}">Cobrar</a>` : ""}
+              <button class="btn btn-secundario btn-pequeno" data-ac="excluir" data-id="${escaparHtml(a.id)}">Excluir</button>
+            </div></div>
+          <span class="chip ${escaparHtml(a.status)}">${escaparHtml(STATUS_AGENDA[a.status] || a.status)}</span></div>`;
+      }
+      $("lista").innerHTML = html + "</div>";
+    }
+
+    $("lista").addEventListener("click", async (e) => {
+      const b = e.target.closest("button[data-ac]");
+      if (!b) return;
+      const { ac, id } = b.dataset;
+      b.disabled = true;
+      try {
+        if (ac === "excluir") {
+          if (!confirm("Excluir esta consulta da agenda?")) { b.disabled = false; return; }
+          await excluirCompromisso(id);
+          agenda = agenda.filter((a) => a.id !== id);
+        } else {
+          await atualizarCompromisso(id, { status: ac });
+          agenda = agenda.map((a) => (a.id === id ? { ...a, status: ac } : a));
+        }
+        desenhar();
+      } catch (err) {
+        console.error(err);
+        alert("Não foi possível atualizar a consulta. Tente de novo.");
+        b.disabled = false;
+      }
+    });
+
+    $("formConsulta").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const msg = $("msgForm");
+      msg.classList.add("escondido");
+      const botao = e.currentTarget.querySelector('button[type="submit"]');
+      const cli = clientes.find((c) => c.id === $("cliente").value);
+      botao.disabled = true;
+      try {
+        const dados = {
+          clienteId: cli ? cli.id : null, clienteNome: cli ? cli.nome : "",
+          data: $("data").value, hora: $("hora").value, tipo: $("tipo").value,
+          duracaoMin: Math.min(480, Math.max(10, Number($("duracao").value) || 60)), obs: $("obs").value.trim(),
+        };
+        const id = await criarCompromisso(dados);
+        agenda.push({ id, status: "agendada", ...dados });
+        e.currentTarget.reset();
+        $("cardForm").classList.add("escondido");
+        $("filtro").value = "proximas";
+        desenhar();
+      } catch (err) {
+        console.error(err);
+        msg.textContent = "Não foi possível salvar a consulta.";
+        msg.classList.remove("escondido");
+      } finally { botao.disabled = false; }
+    });
+
+    iniciarPaginaNutri("agenda", async () => {
+      try {
+        const [cs, ag, cfg] = await Promise.all([listarTodosClientes(), listarAgenda(), obterConfig().catch(() => null)]);
+        clientes = cs.filter((c) => (c.statusAcompanhamento || (c.ativo === false ? "suspenso" : "ativo")) === "ativo");
+        agenda = ag;
+        nomeNutri = cfg && cfg.perfil.nome ? `— ${cfg.perfil.nome}` : "";
+        $("cliente").innerHTML = `<option value="">(sem cliente cadastrado)</option>` + clientes.map((c) => `<option value="${escaparHtml(c.id)}">${escaparHtml(c.nome)}</option>`).join("");
+        desenhar();
+        if (new URLSearchParams(location.search).get("novo") === "1") abrirForm();
+      } catch (err) {
+        console.error(err);
+        $("lista").innerHTML = "<p class='erro'>Erro ao carregar a agenda.</p>";
+      }
+    });
+  </script>
+</body>
+</html>

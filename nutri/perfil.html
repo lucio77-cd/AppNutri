@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23176b55'/%3E%3Cpath d='M16 8v16M8 16h16' stroke='white' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+  <title>Meu perfil — Nutricionista</title>
+  <link rel="stylesheet" href="/css/base.css">
+  <link rel="stylesheet" href="/css/nutri.css">
+</head>
+<body>
+  <header id="menuNutri" class="menu-nutri"></header>
+  <div class="container largo">
+    <div class="pagina-titulo"><h1>Meu perfil</h1></div>
+
+    <div class="card">
+      <h2>Dados profissionais</h2>
+      <p class="texto-suave" style="margin-top:0;">Estes dados ficam só aqui, para o seu uso (por exemplo, a chave Pix aparece no Financeiro).</p>
+      <form id="formPerfil">
+        <div class="formulario-grade">
+          <div class="campo inteira"><label for="nome">Nome completo</label><input type="text" id="nome" maxlength="120" autocomplete="name"></div>
+          <div class="campo"><label for="crn">CRN (registro profissional)</label><input type="text" id="crn" maxlength="30" placeholder="Ex: CRN-10 12345"></div>
+          <div class="campo"><label for="telefone">Telefone / WhatsApp</label><input type="tel" id="telefone" maxlength="30" autocomplete="tel"></div>
+          <div class="campo"><label for="email">E-mail de contato</label><input type="email" id="email" maxlength="120" autocomplete="email"></div>
+          <div class="campo"><label for="chavePix">Chave Pix</label><input type="text" id="chavePix" maxlength="120" placeholder="CPF, e-mail, telefone ou chave aleatória"></div>
+          <div class="campo inteira"><label for="endereco">Endereço do consultório</label><input type="text" id="endereco" maxlength="200" autocomplete="street-address"></div>
+        </div>
+        <button type="submit" class="btn">Salvar perfil</button>
+        <p id="msg" class="aviso-sucesso escondido" role="status"></p>
+        <p id="msgErro" class="erro escondido" role="alert"></p>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>Acesso à conta</h2>
+      <p>Login atual: <strong id="loginEmail">—</strong></p>
+      <form id="formSenha">
+        <div class="formulario-grade">
+          <div class="campo"><label for="senhaAtual">Senha atual</label><input type="password" id="senhaAtual" autocomplete="current-password"></div>
+          <div class="campo"><label for="novaSenha">Nova senha (mín. 8 caracteres)</label><input type="password" id="novaSenha" autocomplete="new-password" minlength="8"></div>
+        </div>
+        <button type="submit" class="btn btn-secundario" style="width:auto;padding:10px 16px;">Alterar senha</button>
+        <p id="msgSenha" class="aviso-sucesso escondido" role="status"></p>
+        <p id="msgSenhaErro" class="erro escondido" role="alert"></p>
+      </form>
+    </div>
+  </div>
+
+  <script type="module">
+    import { iniciarPaginaNutri } from "/shared/nutri-app.js";
+    import { alterarSenha } from "/shared/auth.js";
+    import { obterConfig, salvarConfig } from "/shared/nutri-db.js";
+
+    const $ = (id) => document.getElementById(id);
+    const CAMPOS = ["nome", "crn", "telefone", "email", "chavePix", "endereco"];
+
+    function mostrar(id, texto) {
+      $(id).textContent = texto;
+      $(id).classList.remove("escondido");
+    }
+
+    $("formPerfil").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      $("msg").classList.add("escondido"); $("msgErro").classList.add("escondido");
+      const botao = e.currentTarget.querySelector('button[type="submit"]');
+      botao.disabled = true;
+      try {
+        const perfil = Object.fromEntries(CAMPOS.map((c) => [c, $(c).value.trim()]));
+        await salvarConfig({ perfil });
+        mostrar("msg", "Perfil salvo.");
+      } catch (err) { console.error(err); mostrar("msgErro", "Não foi possível salvar o perfil."); }
+      finally { botao.disabled = false; }
+    });
+
+    $("formSenha").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      $("msgSenha").classList.add("escondido"); $("msgSenhaErro").classList.add("escondido");
+      const botao = e.currentTarget.querySelector('button[type="submit"]');
+      botao.disabled = true;
+      try {
+        await alterarSenha($("senhaAtual").value, $("novaSenha").value);
+        e.currentTarget.reset();
+        mostrar("msgSenha", "Senha alterada.");
+      } catch (err) {
+        console.error(err);
+        const c = err && err.code;
+        mostrar("msgSenhaErro", c === "auth/wrong-password" || c === "auth/invalid-credential" ? "Senha atual incorreta." : (err && err.message && !c ? err.message : "Não foi possível alterar a senha."));
+      } finally { botao.disabled = false; }
+    });
+
+    iniciarPaginaNutri("perfil", async (user) => {
+      $("loginEmail").textContent = user.email || "—";
+      try {
+        const { perfil } = await obterConfig();
+        CAMPOS.forEach((c) => { $(c).value = perfil[c] || ""; });
+        if (!perfil.email && user.email) $("email").placeholder = user.email;
+      } catch (err) { console.error(err); mostrar("msgErro", "Não foi possível carregar o perfil."); }
+    });
+  </script>
+</body>
+</html>

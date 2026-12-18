@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23176b55'/%3E%3Cpath d='M16 8v16M8 16h16' stroke='white' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+  <title>Configurações — Nutricionista</title>
+  <link rel="stylesheet" href="/css/base.css">
+  <link rel="stylesheet" href="/css/nutri.css">
+</head>
+<body>
+  <header id="menuNutri" class="menu-nutri"></header>
+  <div class="container largo">
+    <div class="pagina-titulo"><h1>Configurações</h1></div>
+
+    <div class="card">
+      <h2>Valores e planos</h2>
+      <p class="texto-suave" style="margin-top:0;">Usados como sugestão ao criar cobranças no Financeiro.</p>
+      <form id="formPrecos">
+        <div class="formulario-grade">
+          <div class="campo"><label for="precoConsulta">Primeira consulta (R$)</label><input type="text" inputmode="decimal" id="precoConsulta" placeholder="0,00"></div>
+          <div class="campo"><label for="precoRetorno">Retorno (R$)</label><input type="text" inputmode="decimal" id="precoRetorno" placeholder="0,00"></div>
+        </div>
+        <h3 style="font-size:15px;margin-top:8px;">Planos / pacotes</h3>
+        <div id="planos"></div>
+        <button type="button" class="btn btn-secundario btn-pequeno" id="btnAddPlano">+ Adicionar plano</button>
+        <div style="margin-top:16px;"><button type="submit" class="btn" style="width:auto;padding:10px 16px;">Salvar valores</button></div>
+        <p id="msgPrecos" class="aviso-sucesso escondido" role="status"></p>
+        <p id="msgPrecosErro" class="erro escondido" role="alert"></p>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>Alertas</h2>
+      <form id="formAlertas">
+        <div class="campo" style="max-width:320px;"><label for="diasCheckin">Avisar quando o cliente ficar sem check-in por (dias)</label>
+          <input type="number" id="diasCheckin" min="1" max="30" step="1" value="2"></div>
+        <button type="submit" class="btn" style="width:auto;padding:10px 16px;">Salvar alertas</button>
+        <p id="msgAlertas" class="aviso-sucesso escondido" role="status"></p>
+        <p id="msgAlertasErro" class="erro escondido" role="alert"></p>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>Modelos de cardápio</h2>
+      <div id="modelos"><p class="vazio">Carregando...</p></div>
+      <p class="texto-suave">Para criar um modelo, monte um cardápio na página do cliente e marque “salvar como modelo”.</p>
+    </div>
+
+    <div class="card">
+      <h2>Cópia de segurança e privacidade</h2>
+      <p>Baixa um arquivo com todos os dados do sistema (clientes, anamneses, sessões, cardápios, check-ins, consentimentos, agenda e financeiro). Faça isso de tempos em tempos e guarde o arquivo em local seguro.</p>
+      <p class="texto-suave"><strong>Atenção:</strong> o arquivo contém dados de saúde de clientes (dados sensíveis pela LGPD). Não envie por aplicativos de mensagem nem deixe em computador compartilhado.</p>
+      <button class="btn" id="btnExportar" style="width:auto;padding:10px 16px;">Baixar todos os dados (JSON)</button>
+      <p id="msgExport" class="aviso-sucesso escondido" role="status"></p>
+      <p id="msgExportErro" class="erro escondido" role="alert"></p>
+    </div>
+  </div>
+
+  <script type="module">
+    import { iniciarPaginaNutri } from "/shared/nutri-app.js";
+    import { escaparHtml, lerValor, baixarArquivo, hojeISO } from "/shared/util.js";
+    import { listarModelosCardapio } from "/shared/db.js";
+    import { obterConfig, salvarConfig, excluirModeloCardapio, exportarTudo } from "/shared/nutri-db.js";
+
+    const $ = (id) => document.getElementById(id);
+    const msg = (id, texto) => { $(id).textContent = texto; $(id).classList.remove("escondido"); };
+    const limpar = (...ids) => ids.forEach((id) => $(id).classList.add("escondido"));
+    const dinheiro = (v) => (v ? String(v).replace(".", ",") : "");
+
+    function linhaPlano(p = {}) {
+      const div = document.createElement("div");
+      div.className = "formulario-grade";
+      div.innerHTML = `<div class="campo"><label>Nome do plano</label><input type="text" class="pl-nome" maxlength="60" placeholder="Ex: Plano mensal"></div>
+        <div class="campo"><label>Valor (R$)</label><div style="display:flex;gap:8px;"><input type="text" inputmode="decimal" class="pl-valor" placeholder="0,00"><button type="button" class="btn btn-secundario btn-pequeno pl-rem" aria-label="Remover plano">Remover</button></div></div>`;
+      div.dataset.id = p.id || `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+      div.querySelector(".pl-nome").value = p.nome || "";
+      div.querySelector(".pl-valor").value = dinheiro(p.valor);
+      div.querySelector(".pl-rem").addEventListener("click", () => div.remove());
+      return div;
+    }
+    $("btnAddPlano").addEventListener("click", () => $("planos").appendChild(linhaPlano()));
+
+    $("formPrecos").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      limpar("msgPrecos", "msgPrecosErro");
+      const lerOpcional = (id) => { const t = $(id).value.trim(); return t === "" ? 0 : lerValor(t); };
+      const consulta = lerOpcional("precoConsulta");
+      const retorno = lerOpcional("precoRetorno");
+      const planos = [...$("planos").children].map((d) => ({ id: d.dataset.id, nome: d.querySelector(".pl-nome").value.trim(), valor: lerValor(d.querySelector(".pl-valor").value) }))
+        .filter((p) => p.nome || !Number.isNaN(p.valor));
+      if ([consulta, retorno].some((v) => !(v >= 0)) || planos.some((p) => !p.nome || !(p.valor > 0))) {
+        return msg("msgPrecosErro", "Confira os valores: cada plano precisa de nome e valor maior que zero.");
+      }
+      const botao = e.currentTarget.querySelector('button[type="submit"]');
+      botao.disabled = true;
+      try {
+        await salvarConfig({ precos: { consulta, retorno }, planos });
+        msg("msgPrecos", "Valores salvos.");
+      } catch (err) { console.error(err); msg("msgPrecosErro", "Não foi possível salvar."); }
+      finally { botao.disabled = false; }
+    });
+
+    $("formAlertas").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      limpar("msgAlertas", "msgAlertasErro");
+      const dias = Math.round(Number($("diasCheckin").value));
+      if (!(dias >= 1 && dias <= 30)) return msg("msgAlertasErro", "Informe um número de dias entre 1 e 30.");
+      const botao = e.currentTarget.querySelector('button[type="submit"]');
+      botao.disabled = true;
+      try { await salvarConfig({ diasSemCheckin: dias }); msg("msgAlertas", "Alertas salvos."); }
+      catch (err) { console.error(err); msg("msgAlertasErro", "Não foi possível salvar."); }
+      finally { botao.disabled = false; }
+    });
+
+    async function carregarModelos() {
+      try {
+        const lista = (await listarModelosCardapio()).sort((a, b) => (a.nome || "").localeCompare(b.nome || ""));
+        $("modelos").innerHTML = lista.length
+          ? `<ul class="lista-simples">${lista.map((m) => `<li><span>${escaparHtml(m.nome || "Modelo sem nome")}</span><button type="button" class="btn btn-secundario btn-pequeno" data-id="${escaparHtml(m.id)}">Excluir</button></li>`).join("")}</ul>`
+          : "<p class='vazio'>Nenhum modelo salvo ainda.</p>";
+      } catch (err) { console.error(err); $("modelos").innerHTML = "<p class='erro'>Erro ao carregar os modelos.</p>"; }
+    }
+    $("modelos").addEventListener("click", async (e) => {
+      const b = e.target.closest("button[data-id]");
+      if (!b || !confirm("Excluir este modelo de cardápio? Cardápios já enviados a clientes não são afetados.")) return;
+      b.disabled = true;
+      try { await excluirModeloCardapio(b.dataset.id); await carregarModelos(); }
+      catch (err) { console.error(err); alert("Não foi possível excluir o modelo."); b.disabled = false; }
+    });
+
+    $("btnExportar").addEventListener("click", async () => {
+      limpar("msgExport", "msgExportErro");
+      const botao = $("btnExportar");
+      botao.disabled = true;
+      botao.textContent = "Reunindo os dados...";
+      try {
+        const dados = await exportarTudo();
+        baixarArquivo(`appnutri-backup-${hojeISO()}.json`, JSON.stringify(dados, null, 2), "application/json");
+        msg("msgExport", `Arquivo gerado com ${dados.clientes.length} cliente(s).`);
+      } catch (err) { console.error(err); msg("msgExportErro", "Não foi possível gerar a cópia."); }
+      finally { botao.disabled = false; botao.textContent = "Baixar todos os dados (JSON)"; }
+    });
+
+    iniciarPaginaNutri("config", async () => {
+      try {
+        const c = await obterConfig();
+        $("precoConsulta").value = dinheiro(c.precos.consulta);
+        $("precoRetorno").value = dinheiro(c.precos.retorno);
+        c.planos.forEach((p) => $("planos").appendChild(linhaPlano(p)));
+        $("diasCheckin").value = c.diasSemCheckin;
+      } catch (err) { console.error(err); msg("msgPrecosErro", "Não foi possível carregar as configurações."); }
+      carregarModelos();
+    });
+  </script>
+</body>
+</html>

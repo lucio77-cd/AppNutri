@@ -338,3 +338,75 @@
   padding: 9px 11px;
   overflow-wrap: anywhere;
 }
+
+/* ---------- Estrutura geral da área da nutricionista ---------- */
+.container.largo { max-width: 980px; }
+
+.menu-nutri {
+  position: sticky; top: 0; z-index: 20;
+  background: var(--cor-card); border-bottom: 1px solid var(--cor-borda);
+}
+.menu-nutri-interno {
+  max-width: 980px; margin: 0 auto; padding: 8px var(--espaco);
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+}
+.menu-marca { color: var(--cor-primaria); font-size: 18px; }
+.menu-links { display: flex; gap: 4px; overflow-x: auto; flex: 1 1 100%; order: 3; -webkit-overflow-scrolling: touch; }
+.menu-links a {
+  padding: 8px 12px; border-radius: 8px; text-decoration: none; white-space: nowrap;
+  color: var(--cor-texto-suave); font-size: 15px;
+}
+.menu-links a.ativo { background: rgba(46, 125, 50, .12); color: var(--cor-primaria-escura); font-weight: 600; }
+.menu-nutri .sair { margin-left: auto; font-size: 14px; color: var(--cor-texto-suave); text-decoration: underline; cursor: pointer; background: none; border: none; }
+@media (min-width: 720px) {
+  .menu-links { flex: 1 1 auto; order: 0; }
+  .menu-nutri .sair { margin-left: 0; }
+}
+
+.pagina-titulo { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 8px 0 var(--espaco); }
+.pagina-titulo h1 { margin: 0; font-size: 24px; }
+.pagina-titulo .btn { width: auto; padding: 10px 16px; font-size: 15px; }
+
+.grade { display: grid; gap: var(--espaco); grid-template-columns: 1fr; }
+@media (min-width: 720px) { .grade.col-2 { grid-template-columns: 1fr 1fr; } .grade.col-3 { grid-template-columns: repeat(3, 1fr); } .grade.col-4 { grid-template-columns: repeat(4, 1fr); } }
+.grade.metricas { grid-template-columns: 1fr 1fr; }
+@media (min-width: 720px) { .grade.metricas { grid-template-columns: repeat(4, 1fr); } }
+.grade > .card { margin-bottom: 0; }
+
+.metrica .valor { font-size: 24px; font-weight: 700; margin-top: 4px; }
+.metrica .rotulo { font-size: 13px; color: var(--cor-texto-suave); }
+.metrica.bom .valor { color: var(--cor-primaria-escura); }
+.metrica.ruim .valor { color: var(--cor-erro); }
+
+.card h2 { font-size: 18px; margin-bottom: 12px; }
+.lista-simples { list-style: none; margin: 0; padding: 0; }
+.lista-simples li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--cor-borda); }
+.lista-simples li:last-child { border-bottom: none; }
+.lista-simples a { color: inherit; font-weight: 600; text-decoration: none; }
+.lista-simples .sub { display: block; font-size: 13px; color: var(--cor-texto-suave); font-weight: 400; }
+.vazio { color: var(--cor-texto-suave); font-size: 14px; margin: 0; }
+
+.atalhos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.atalhos .btn { font-size: 14px; padding: 12px 8px; }
+.btn-pequeno { width: auto; padding: 6px 10px; font-size: 13px; border-radius: 8px; }
+.linha-acoes { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+
+.barra-filtros { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: var(--espaco); }
+.barra-filtros input, .barra-filtros select { padding: 10px; border: 1px solid var(--cor-borda); border-radius: 8px; font-size: 16px; background: #fff; }
+.barra-filtros input[type="search"] { flex: 1 1 200px; }
+.seletor-mes { display: flex; align-items: center; gap: 8px; }
+.seletor-mes button { width: 40px; padding: 8px 0; }
+.seletor-mes strong { min-width: 150px; text-align: center; }
+
+.chip { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 12px; background: #EEE; color: var(--cor-texto-suave); }
+.chip.pago, .chip.realizada { background: #E8F5E9; color: var(--cor-primaria-escura); }
+.chip.pendente, .chip.agendada { background: #FFF3E0; color: var(--cor-alerta); }
+.chip.atrasado, .chip.faltou { background: #FFEBEE; color: var(--cor-erro); }
+
+.formulario-grade { display: grid; gap: 0 12px; grid-template-columns: 1fr; }
+@media (min-width: 560px) { .formulario-grade { grid-template-columns: 1fr 1fr; } .formulario-grade .inteira { grid-column: 1 / -1; } }
+.aviso-sucesso { color: var(--cor-primaria-escura); font-size: 14px; margin-top: 8px; }
+.dia-titulo { font-size: 14px; color: var(--cor-texto-suave); text-transform: capitalize; margin: 16px 0 4px; }
+
+a.btn { text-decoration: none; color: #fff; }
+a.btn.btn-secundario { color: var(--cor-primaria); }

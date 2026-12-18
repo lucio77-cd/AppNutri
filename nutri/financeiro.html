@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23176b55'/%3E%3Cpath d='M16 8v16M8 16h16' stroke='white' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+  <title>Financeiro — Nutricionista</title>
+  <link rel="stylesheet" href="/css/base.css">
+  <link rel="stylesheet" href="/css/nutri.css">
+</head>
+<body>
+  <header id="menuNutri" class="menu-nutri"></header>
+  <div class="container largo">
+    <div class="pagina-titulo">
+      <h1>Financeiro</h1>
+      <button class="btn" id="btnNova">+ Nova cobrança</button>
+    </div>
+
+    <div class="card escondido" id="cardForm">
+      <h2>Nova cobrança / pagamento</h2>
+      <form id="formCobranca">
+        <div class="formulario-grade">
+          <div class="campo inteira"><label for="cliente">Cliente</label><select id="cliente"></select></div>
+          <div class="campo"><label for="tipo">Cobrança</label><select id="tipo"></select></div>
+          <div class="campo"><label for="valor">Valor (R$)</label><input type="text" inputmode="decimal" id="valor" required placeholder="0,00"></div>
+          <div class="campo"><label for="vencimento">Vencimento</label><input type="date" id="vencimento" required></div>
+          <div class="campo"><label for="descricao">Descrição</label><input type="text" id="descricao" maxlength="120"></div>
+          <div class="campo inteira"><label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" id="jaPago" style="width:auto;"> Já recebi este pagamento</label></div>
+          <div class="campo escondido" id="boxPago"><label for="pagoEm">Recebido em</label><input type="date" id="pagoEm"></div>
+          <div class="campo escondido" id="boxForma"><label for="forma">Forma</label><select id="forma"></select></div>
+        </div>
+        <button type="submit" class="btn">Salvar</button>
+        <button type="button" class="btn btn-secundario" id="btnCancelar" style="margin-top:8px;">Cancelar</button>
+        <p id="msgForm" class="erro escondido" role="alert"></p>
+      </form>
+    </div>
+
+    <div class="barra-filtros">
+      <div class="seletor-mes">
+        <button class="btn btn-secundario" id="mesAnterior" aria-label="Mês anterior">‹</button>
+        <strong id="mesTitulo"></strong>
+        <button class="btn btn-secundario" id="mesSeguinte" aria-label="Próximo mês">›</button>
+      </div>
+      <select id="filtroStatus" aria-label="Filtrar por situação">
+        <option value="todos">Todos</option>
+        <option value="pendente">Pendentes</option>
+        <option value="pago">Recebidos</option>
+        <option value="atrasado">Em atraso</option>
+      </select>
+      <button class="btn btn-secundario btn-pequeno" id="btnCsv">Exportar CSV</button>
+    </div>
+
+    <div class="grade metricas">
+      <div class="card metrica bom"><div class="rotulo">Recebido no mês</div><div class="valor" id="mRecebido">—</div></div>
+      <div class="card metrica"><div class="rotulo">A receber no mês</div><div class="valor" id="mAReceber">—</div></div>
+      <div class="card metrica ruim"><div class="rotulo">Em atraso (total)</div><div class="valor" id="mAtraso">—</div></div>
+      <div class="card metrica"><div class="rotulo">Ticket médio recebido</div><div class="valor" id="mTicket">—</div></div>
+    </div>
+
+    <div class="card" style="margin-top:var(--espaco);">
+      <div id="lista"><p class="vazio">Carregando...</p></div>
+      <p class="vazio" id="pix" style="margin-top:12px;"></p>
+    </div>
+  </div>
+
+  <div class="modal escondido" id="modalPagar">
+    <div class="modal-conteudo">
+      <h2>Registrar recebimento</h2>
+      <p id="pagarResumo"></p>
+      <div class="campo"><label for="pagarData">Recebido em</label><input type="date" id="pagarData"></div>
+      <div class="campo"><label for="pagarForma">Forma</label><select id="pagarForma"></select></div>
+      <button class="btn" id="btnConfirmarPago">Confirmar</button>
+      <button class="btn btn-secundario" id="btnCancelarPago" style="margin-top:8px;">Cancelar</button>
+    </div>
+  </div>
+
+  <script type="module">
+    import { iniciarPaginaNutri } from "/shared/nutri-app.js";
+    import { escaparHtml, hojeISO, mesISO, somarMes, nomeDoMes, formatarMoeda, formatarDataISO, lerValor, baixarArquivo, celulaCsv } from "/shared/util.js";
+    import { listarTodosClientes } from "/shared/db.js";
+    import { obterConfig, listarLancamentos, criarLancamento, marcarPago, desfazerPagamento, excluirLancamento, FORMAS_PAGAMENTO, TIPOS_COBRANCA } from "/shared/nutri-db.js";
+
+    const $ = (id) => document.getElementById(id);
+    let mes = mesISO();
+    let lancamentos = [];
+    let clientes = [];
+    let config = null;
+    let pagando = null;
+
+    const opcoesForma = Object.entries(FORMAS_PAGAMENTO).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
+    $("forma").innerHTML = opcoesForma;
+    $("pagarForma").innerHTML = opcoesForma;
+
+    function situacao(l) {
+      if (l.status === "pago") return "pago";
+      return l.vencimento < hojeISO() ? "atrasado" : "pendente";
+    }
+    const rotuloSituacao = { pago: "Recebido", pendente: "Pendente", atrasado: "Em atraso" };
+
+    function montarTipos() {
+      const c = config;
+      const planos = (c.planos || []).map((p) => `<option value="plano:${escaparHtml(p.id)}">${escaparHtml(p.nome)}</option>`).join("");
+      $("tipo").innerHTML = `<option value="consulta">Consulta</option><option value="retorno">Retorno</option>${planos}<option value="outro">Outro</option>`;
+    }
+    $("tipo").addEventListener("change", () => aplicarPreco());
+    function aplicarPreco() {
+      const v = $("tipo").value;
+      let valor = 0;
+      let desc = "";
+      if (v === "consulta") { valor = config.precos.consulta; desc = "Consulta"; }
+      else if (v === "retorno") { valor = config.precos.retorno; desc = "Retorno"; }
+      else if (v.startsWith("plano:")) {
+        const p = (config.planos || []).find((x) => x.id === v.slice(6));
+        if (p) { valor = p.valor; desc = p.nome; }
+      }
+      if (valor) $("valor").value = String(valor).replace(".", ",");
+      if (desc) $("descricao").value = desc;
+    }
+
+    function abrirForm(pre = {}) {
+      $("cardForm").classList.remove("escondido");
+      $("vencimento").value = hojeISO();
+      $("pagoEm").value = hojeISO();
+      if (pre.cliente) $("cliente").value = pre.cliente;
+      if (pre.tipo && [...$("tipo").options].some((o) => o.value === pre.tipo)) $("tipo").value = pre.tipo;
+      aplicarPreco();
+      $("cardForm").scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    $("btnNova").addEventListener("click", () => abrirForm());
+    $("btnCancelar").addEventListener("click", () => $("cardForm").classList.add("escondido"));
+    $("jaPago").addEventListener("change", (e) => {
+      $("boxPago").classList.toggle("escondido", !e.target.checked);
+      $("boxForma").classList.toggle("escondido", !e.target.checked);
+    });
+
+    function doMes() {
+      return lancamentos
+        .filter((l) => (l.vencimento || "").startsWith(mes) || (l.pagoEm || "").startsWith(mes))
+        .filter((l) => { const f = $("filtroStatus").value; return f === "todos" || situacao(l) === f; })
+        .sort((a, b) => a.vencimento.localeCompare(b.vencimento));
+    }
+
+    function desenhar() {
+      $("mesTitulo").textContent = nomeDoMes(mes);
+      const hoje = hojeISO();
+      const pagosMes = lancamentos.filter((l) => l.status === "pago" && (l.pagoEm || "").startsWith(mes));
+      const recebido = pagosMes.reduce((s, l) => s + l.valor, 0);
+      const aReceber = lancamentos.filter((l) => l.status !== "pago" && (l.vencimento || "").startsWith(mes)).reduce((s, l) => s + l.valor, 0);
+      const atraso = lancamentos.filter((l) => l.status !== "pago" && l.vencimento < hoje).reduce((s, l) => s + l.valor, 0);
+      $("mRecebido").textContent = formatarMoeda(recebido);
+      $("mAReceber").textContent = formatarMoeda(aReceber);
+      $("mAtraso").textContent = formatarMoeda(atraso);
+      $("mTicket").textContent = pagosMes.length ? formatarMoeda(recebido / pagosMes.length) : "—";
+
+      const itens = doMes();
+      $("lista").innerHTML = itens.length ? itens.map((l) => {
+        const s = situacao(l);
+        return `<div class="cliente-linha" style="cursor:default;align-items:flex-start;">
+          <div class="cliente-info"><div class="cliente-nome">${escaparHtml(l.clienteNome || "Sem cliente")} — ${formatarMoeda(l.valor)}</div>
+            <div class="cliente-objetivo">${escaparHtml(l.descricao || TIPOS_COBRANCA[l.tipo] || "")} · vence ${formatarDataISO(l.vencimento)}${l.status === "pago" ? ` · recebido em ${formatarDataISO(l.pagoEm)} (${escaparHtml(FORMAS_PAGAMENTO[l.forma] || "")})` : ""}</div>
+            <div class="linha-acoes">
+              ${l.status === "pago"
+                ? `<button class="btn btn-secundario btn-pequeno" data-ac="desfazer" data-id="${escaparHtml(l.id)}">Desfazer recebimento</button>`
+                : `<button class="btn btn-pequeno" data-ac="pagar" data-id="${escaparHtml(l.id)}">Registrar recebimento</button>`}
+              <button class="btn btn-secundario btn-pequeno" data-ac="excluir" data-id="${escaparHtml(l.id)}">Excluir</button>
+            </div></div>
+          <span class="chip ${s}">${rotuloSituacao[s]}</span></div>`;
+      }).join("") : "<p class='vazio'>Nenhum lançamento neste período.</p>";
+    }
+
+    $("mesAnterior").addEventListener("click", () => { mes = somarMes(mes, -1); desenhar(); });
+    $("mesSeguinte").addEventListener("click", () => { mes = somarMes(mes, 1); desenhar(); });
+    $("filtroStatus").addEventListener("change", desenhar);
+
+    $("lista").addEventListener("click", async (e) => {
+      const b = e.target.closest("button[data-ac]");
+      if (!b) return;
+      const l = lancamentos.find((x) => x.id === b.dataset.id);
+      if (!l) return;
+      try {
+        if (b.dataset.ac === "pagar") {
+          pagando = l;
+          $("pagarResumo").textContent = `${l.clienteNome || "Sem cliente"} — ${formatarMoeda(l.valor)}`;
+          $("pagarData").value = hojeISO();
+          $("pagarForma").value = "pix";
+          $("modalPagar").classList.remove("escondido");
+        } else if (b.dataset.ac === "desfazer") {
+          if (!confirm("Voltar este lançamento para pendente?")) return;
+          b.disabled = true;
+          await desfazerPagamento(l.id);
+          Object.assign(l, { status: "pendente", pagoEm: null, forma: null });
+          desenhar();
+        } else if (b.dataset.ac === "excluir") {
+          if (!confirm("Excluir este lançamento? Não dá para desfazer.")) return;
+          b.disabled = true;
+          await excluirLancamento(l.id);
+          lancamentos = lancamentos.filter((x) => x.id !== l.id);
+          desenhar();
+        }
+      } catch (err) { console.error(err); alert("Não foi possível concluir. Tente novamente."); b.disabled = false; }
+    });
+
+    $("btnCancelarPago").addEventListener("click", () => { pagando = null; $("modalPagar").classList.add("escondido"); });
+    $("btnConfirmarPago").addEventListener("click", async () => {
+      if (!pagando || !$("pagarData").value) return;
+      const botao = $("btnConfirmarPago");
+      botao.disabled = true;
+      try {
+        await marcarPago(pagando.id, $("pagarData").value, $("pagarForma").value);
+        Object.assign(pagando, { status: "pago", pagoEm: $("pagarData").value, forma: $("pagarForma").value });
+        pagando = null;
+        $("modalPagar").classList.add("escondido");
+        desenhar();
+      } catch (err) { console.error(err); alert("Não foi possível registrar o recebimento."); }
+      finally { botao.disabled = false; }
+    });
+
+    $("formCobranca").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const msg = $("msgForm");
+      msg.classList.add("escondido");
+      const valor = lerValor($("valor").value);
+      if (!(valor > 0) || valor >= 1000000) { msg.textContent = "Informe um valor maior que zero."; msg.classList.remove("escondido"); return; }
+      const cli = clientes.find((c) => c.id === $("cliente").value);
+      const tipoSel = $("tipo").value;
+      const dados = {
+        clienteId: cli ? cli.id : null, clienteNome: cli ? cli.nome : "",
+        descricao: $("descricao").value.trim(),
+        tipo: tipoSel.startsWith("plano:") ? "pacote" : tipoSel,
+        valor: Math.round(valor * 100) / 100, vencimento: $("vencimento").value,
+        status: $("jaPago").checked ? "pago" : "pendente", pagoEm: $("pagoEm").value || hojeISO(), forma: $("forma").value,
+      };
+      const botao = e.currentTarget.querySelector('button[type="submit"]');
+      botao.disabled = true;
+      try {
+        const id = await criarLancamento(dados);
+        lancamentos.push({ id, ...dados, pagoEm: dados.status === "pago" ? dados.pagoEm : null, forma: dados.status === "pago" ? dados.forma : null });
+        mes = (dados.status === "pago" ? dados.pagoEm : dados.vencimento).slice(0, 7);
+        e.currentTarget.reset();
+        $("boxPago").classList.add("escondido"); $("boxForma").classList.add("escondido");
+        $("cardForm").classList.add("escondido");
+        desenhar();
+      } catch (err) {
+        console.error(err);
+        msg.textContent = "Não foi possível salvar o lançamento.";
+        msg.classList.remove("escondido");
+      } finally { botao.disabled = false; }
+    });
+
+    $("btnCsv").addEventListener("click", () => {
+      const linhas = [["Cliente", "Descrição", "Tipo", "Valor", "Vencimento", "Situação", "Recebido em", "Forma"]];
+      doMes().forEach((l) => linhas.push([l.clienteNome, l.descricao, TIPOS_COBRANCA[l.tipo] || l.tipo, String(l.valor).replace(".", ","), formatarDataISO(l.vencimento), rotuloSituacao[situacao(l)], l.pagoEm ? formatarDataISO(l.pagoEm) : "", FORMAS_PAGAMENTO[l.forma] || ""]));
+      baixarArquivo(`financeiro-${mes}.csv`, "\uFEFF" + linhas.map((r) => r.map(celulaCsv).join(";")).join("\r\n"), "text/csv");
+    });
+
+    iniciarPaginaNutri("financeiro", async () => {
+      try {
+        const [cs, ls, cfg] = await Promise.all([listarTodosClientes(), listarLancamentos(), obterConfig()]);
+        clientes = cs.filter((c) => (c.statusAcompanhamento || (c.ativo === false ? "suspenso" : "ativo")) === "ativo");
+        lancamentos = ls;
+        config = cfg;
+        $("cliente").innerHTML = `<option value="">(sem cliente cadastrado)</option>` + clientes.map((c) => `<option value="${escaparHtml(c.id)}">${escaparHtml(c.nome)}</option>`).join("");
+        montarTipos();
+        $("pix").innerHTML = cfg.perfil.chavePix ? `Chave Pix para cobrança: <strong>${escaparHtml(cfg.perfil.chavePix)}</strong> <button class="btn btn-secundario btn-pequeno" id="btnCopiarPix" type="button">Copiar</button>` : "Dica: cadastre sua chave Pix em <a href='/nutri/perfil.html'>Meu perfil</a> para ter à mão aqui.";
+        const copiar = $("btnCopiarPix");
+        if (copiar) copiar.addEventListener("click", () => navigator.clipboard.writeText(cfg.perfil.chavePix).then(() => { copiar.textContent = "Copiado"; }));
+        desenhar();
+        const p = new URLSearchParams(location.search);
+        if (p.get("novo") === "1") abrirForm({ cliente: p.get("cliente") || "", tipo: p.get("tipo") || "" });
+      } catch (err) {
+        console.error(err);
+        $("lista").innerHTML = "<p class='erro'>Erro ao carregar o financeiro.</p>";
+      }
+    });
+  </script>
+</body>
+</html>
