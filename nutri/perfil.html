@@ -23,7 +23,7 @@
 
     <div class="card">
       <h2>Dados profissionais</h2>
-      <p class="texto-suave" style="margin-top:0;">Estes dados ficam só aqui, para o seu uso (por exemplo, a chave Pix aparece no Financeiro).</p>
+      <p class="texto-suave" style="margin-top:0;">Nome, CRN e telefone aparecem para os seus clientes (cardápio impresso e botão de WhatsApp). Os demais dados, como a chave Pix, ficam só com você.</p>
       <form id="formPerfil">
         <div class="formulario-grade">
           <div class="campo inteira"><label for="nome">Nome completo</label><input type="text" id="nome" maxlength="120" autocomplete="name"></div>
@@ -57,7 +57,7 @@
   <script type="module">
     import { iniciarPaginaNutri } from "/shared/nutri-app.js";
     import { alterarSenha } from "/shared/auth.js";
-    import { obterConfig, salvarConfig } from "/shared/nutri-db.js";
+    import { obterConfig, salvarConfig, salvarContatoPublico } from "/shared/nutri-db.js";
 
     const $ = (id) => document.getElementById(id);
     const CAMPOS = ["nome", "crn", "telefone", "email", "chavePix", "endereco"];
@@ -75,6 +75,7 @@
       try {
         const perfil = Object.fromEntries(CAMPOS.map((c) => [c, $(c).value.trim()]));
         await salvarConfig({ perfil });
+        await salvarContatoPublico({ nome: perfil.nome, crn: perfil.crn, telefone: perfil.telefone });
         mostrar("msg", "Perfil salvo.");
       } catch (err) { console.error(err); mostrar("msgErro", "Não foi possível salvar o perfil."); }
       finally { botao.disabled = false; }

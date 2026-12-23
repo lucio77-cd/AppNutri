@@ -158,3 +158,20 @@ body.pagina-area-cliente {
   .resumo-inicio { gap:8px; }
   .atalho-cliente { padding:12px; }
 }@media (max-width: 680px) { body.pagina-area-cliente .pwa-banner { bottom: calc(92px + env(safe-area-inset-bottom)); } }
+
+/* Cardápio: ações, gráfico e impressão */
+.acoes-cardapio { display: grid; gap: 8px; margin-top: 16px; }
+.so-impressao { display: none; }
+.grafico-peso { width: 100%; height: auto; max-width: 480px; color: var(--cliente-primaria); }
+.grafico-peso .grade-grafico { stroke: #d6e2dc; stroke-width: 1; stroke-dasharray: 3 3; }
+.grafico-peso .texto-grafico { fill: #5e7168; font-size: 10px; }
+a.btn { text-decoration: none; text-align: center; }
+@media print {
+  body { background: #fff !important; }
+  nav, button, .btn, .pwa-banner, .acoes-cardapio, #statusCardapio, .cliente-topo, header { display: none !important; }
+  .so-impressao { display: block !important; margin-bottom: 12px; }
+  .so-impressao h1 { font-size: 20px; margin: 0 0 4px; }
+  .card { box-shadow: none !important; border: none !important; }
+  .refeicao-cliente { break-inside: avoid; }
+}
+#adesaoSemana { margin-bottom: 20px; } #graficoPeso { margin-bottom: 8px; }

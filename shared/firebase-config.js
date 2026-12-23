@@ -13,7 +13,7 @@
 // <script type="module">, senão o navegador não entende o import.
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
-import { getFirestore } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
 
 export const firebaseConfig = {
@@ -36,5 +36,19 @@ export const UID_NUTRICIONISTA = "Tzcb9pugJvN57n5YI1TUQ5zRu4h1";
 
 const app = initializeApp(firebaseConfig);
 
-export const db = getFirestore(app);
+// Na área do CLIENTE os dados dela (cardápio, check-ins) ficam guardados no aparelho para
+// o app funcionar sem internet; o cache é apagado ao sair da conta (shared/auth.js).
+// A área da nutricionista não guarda nada no aparelho.
+export const PERSISTENCIA_OFFLINE = typeof location !== "undefined" && location.pathname.startsWith("/cliente/");
+function criarFirestore() {
+  if (PERSISTENCIA_OFFLINE) {
+    try {
+      return initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+    } catch (e) {
+      console.warn("Cache offline indisponível; usando só a memória.", e);
+    }
+  }
+  return getFirestore(app);
+}
+export const db = criarFirestore();
 export const auth = getAuth(app);

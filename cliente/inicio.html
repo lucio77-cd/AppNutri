@@ -66,8 +66,13 @@
       <section id="viewCardapio" class="cliente-view escondido">
       <section class="card">
         <h2>Meu cardápio</h2>
+        <div id="cabecalhoImpressao" class="so-impressao"></div>
         <p id="statusCardapio" class="cartao-vazio">Carregando seu cardápio...</p>
         <div id="cardapio"></div>
+        <div class="acoes-cardapio">
+          <button type="button" class="btn btn-secundario" id="btnImprimirCardapio">Imprimir ou salvar em PDF</button>
+          <a class="btn btn-secundario escondido" id="btnZapCardapio" href="#" target="_blank" rel="noopener">Falar com minha nutricionista</a>
+        </div>
       </section>
 
       </section>
@@ -125,12 +130,12 @@
       <section id="viewProgresso" class="cliente-view escondido"><section class="card">
         <h2>Meu progresso</h2><p class="texto-suave">Acompanhe os registros feitos durante sua rotina. O peso é opcional e deve ser registrado conforme a orientação da sua nutricionista.</p>
         <div class="indicadores-progresso"><div class="indicador-progresso"><span>Último peso registrado</span><strong id="progressoPesoAtual">—</strong><small id="progressoDataPeso">Sem registro</small></div><div class="indicador-progresso"><span>Checklist de hoje</span><strong id="progressoChecklistHoje">—</strong><small id="progressoDataHoje">—</small></div></div>
-        <h3>Histórico de peso</h3><div id="historicoPeso"><p class="cartao-vazio">Seus registros aparecerão aqui.</p></div>
+        <h3>Esta semana</h3><div id="adesaoSemana"><p class="cartao-vazio">Carregando...</p></div><h3>Evolução do peso</h3><div id="graficoPeso"></div><h3>Histórico de peso</h3><div id="historicoPeso"><p class="cartao-vazio">Seus registros aparecerão aqui.</p></div>
       </section></section>
       <section id="viewPerfil" class="cliente-view escondido"><section class="card">
         <h2>Meu perfil</h2><div class="perfil-identificacao"><span class="perfil-avatar" id="avatarCliente">C</span><div><strong id="perfilNome">Cliente</strong><p id="perfilObjetivo">Acompanhamento nutricional</p></div></div>
         <dl class="perfil-dados"><div><dt>Data de nascimento</dt><dd id="perfilNascimento">Não informada</dd></div><div><dt>Contato</dt><dd id="perfilContato">Não informado</dd></div><div><dt>Status do acompanhamento</dt><dd id="perfilStatus">Ativo</dd></div><div><dt>Anamnese</dt><dd id="perfilAnamnese">Não preenchida</dd></div></dl>
-        <button type="button" class="btn btn-secundario" data-tela="anamnese">Consultar anamnese</button><button type="button" id="btnSairPerfil" class="btn btn-secundario">Sair da conta</button>
+        <button type="button" class="btn btn-secundario" data-tela="anamnese">Consultar anamnese</button><a class="btn btn-secundario escondido" id="btnZapPerfil" href="#" target="_blank" rel="noopener">Falar com minha nutricionista</a><button type="button" id="btnSairPerfil" class="btn btn-secundario">Sair da conta</button>
       </section>
       <section class="card">
         <h2>Alterar senha</h2>
@@ -165,8 +170,9 @@
     import {
       obterCardapioVigente, obterConsentimento, aceitarConsentimento,
       obterAnamneseInicial, salvarAnamneseInicial, obterCheckin, salvarCheckin,
-      atualizarCliente, listarUltimosCheckins,
+      atualizarCliente, listarUltimosCheckins, obterContatoNutri,
     } from "/shared/db.js";
+    import { linkWhatsapp } from "/shared/util.js";
 
     const $ = (id) => document.getElementById(id);
     let cliente = null;
@@ -375,6 +381,7 @@
         $("secaoConsentimento").classList.add("escondido");
         $("conteudoCliente").classList.remove("escondido");
         await carregarConteudo();
+        navegarPara("anamnese"); // primeiro passo do acompanhamento
       } catch (erro) {
         console.error(erro);
         mostrarErro("msgConsentimento", "Não foi possível registrar o consentimento. Tente novamente ou fale com sua nutricionista.");
@@ -425,12 +432,16 @@
       const botao = $("formCheckin").querySelector("button[type=submit]");
       botao.disabled = true;
       try {
-        await salvarCheckin(cliente.id, dataCheckinCarregada, dados);
+        // Sem internet o Firestore guarda no aparelho e só confirma quando a rede volta:
+        // não deixamos a tela esperando para sempre.
+        const envio = salvarCheckin(cliente.id, dataCheckinCarregada, dados);
+        envio.catch((e) => console.error("Falha ao enviar check-in guardado:", e));
+        const resultado = await Promise.race([envio.then(() => "ok"), new Promise((r) => setTimeout(() => r("fila"), 4000))]);
         const hora = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
-        $("msgCheckin").textContent = `Salvo às ${hora}.`;
+        $("msgCheckin").textContent = resultado === "ok" ? `Salvo às ${hora}.` : "Sem internet: guardado neste aparelho e enviado assim que a conexão voltar.";
         $("msgCheckin").classList.remove("escondido");
         $("msgCheckin").classList.add("mensagem-sucesso");
-        await carregarProgressoCliente();
+        if (resultado === "ok") await carregarProgressoCliente();
       } catch (erro) {
         console.error(erro);
         mostrarErro("msgCheckin", "Não foi possível salvar agora. Verifique a conexão; vamos tentar de novo quando você marcar outra opção.");
@@ -535,6 +546,47 @@
       $("btnAbrirAnamnese").textContent = status === "revisada" ? "Consultar anamnese" : status === "enviada" ? "Consultar respostas" : status === "rascunho" ? "Continuar anamnese" : "Preencher anamnese";
       $("perfilAnamnese").textContent = textos[status] || textos.nova;
     }
+    function desenharGraficoPeso(comPesoDesc) {
+      const pts = [...comPesoDesc].slice(0, 30).reverse(); // do mais antigo ao mais novo
+      if (pts.length < 2) return '<p class="cartao-vazio">O gráfico aparece quando houver pelo menos 2 registros de peso.</p>';
+      const W = 320, H = 150, m = { l: 40, r: 12, t: 12, b: 26 };
+      const vals = pts.map((p) => p.peso);
+      let min = Math.min(...vals), max = Math.max(...vals);
+      if (max - min < 1) { min -= 0.5; max += 0.5; }
+      const folga = (max - min) * 0.15; min -= folga; max += folga;
+      const x = (i) => m.l + (i * (W - m.l - m.r)) / (pts.length - 1);
+      const y = (v) => m.t + ((max - v) * (H - m.t - m.b)) / (max - min);
+      const linha = pts.map((p, i) => (i ? "L" : "M") + x(i).toFixed(1) + " " + y(p.peso).toFixed(1)).join(" ");
+      const data = (id) => new Date(id + "T12:00:00").toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+      const n = (v) => v.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+      const primeiro = pts[0], ultimo = pts[pts.length - 1];
+      return '<svg class="grafico-peso" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Gráfico de peso: de ' + n(primeiro.peso) + " kg em " + data(primeiro.id) + " para " + n(ultimo.peso) + " kg em " + data(ultimo.id) + '">'
+        + '<line x1="' + m.l + '" y1="' + y(max - folga) + '" x2="' + (W - m.r) + '" y2="' + y(max - folga) + '" class="grade-grafico"/>'
+        + '<line x1="' + m.l + '" y1="' + y(min + folga) + '" x2="' + (W - m.r) + '" y2="' + y(min + folga) + '" class="grade-grafico"/>'
+        + '<text x="' + (m.l - 6) + '" y="' + (y(max - folga) + 4) + '" text-anchor="end" class="texto-grafico">' + n(max - folga) + "</text>"
+        + '<text x="' + (m.l - 6) + '" y="' + (y(min + folga) + 4) + '" text-anchor="end" class="texto-grafico">' + n(min + folga) + "</text>"
+        + '<path d="' + linha + '" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>'
+        + pts.map((p, i) => '<circle cx="' + x(i).toFixed(1) + '" cy="' + y(p.peso).toFixed(1) + '" r="3.5" fill="currentColor"/>').join("")
+        + '<text x="' + m.l + '" y="' + (H - 6) + '" text-anchor="start" class="texto-grafico">' + data(primeiro.id) + "</text>"
+        + '<text x="' + (W - m.r) + '" y="' + (H - 6) + '" text-anchor="end" class="texto-grafico">' + data(ultimo.id) + "</text></svg>";
+    }
+
+    function isoDeslocado(dias) {
+      const d = new Date(); d.setDate(d.getDate() + dias);
+      return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    }
+
+    function resumoSemana(registros) {
+      const inicio = isoDeslocado(-6), fim = dataLocalISO();
+      const dias = registros.filter((r) => r.id >= inicio && r.id <= fim && Array.isArray(r.refeicoes) && r.refeicoes.length);
+      if (!dias.length) return '<p class="cartao-vazio">Nenhum check-in nos últimos 7 dias. Marque suas refeições no Checklist.</p>';
+      const total = dias.reduce((s, r) => s + r.refeicoes.length, 0);
+      const feitas = dias.reduce((s, r) => s + r.refeicoes.filter((x) => x.feita).length, 0);
+      const pct = total ? Math.round((feitas * 100) / total) : 0;
+      return '<p><strong>' + pct + '%</strong> das refeições feitas · check-in em <strong>' + dias.length + ' de 7</strong> dias</p>'
+        + '<div class="anamnese-trilho" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '" aria-label="Adesão da semana"><div class="anamnese-barra" style="width:' + pct + '%"></div></div>';
+    }
+
     async function carregarProgressoCliente() {
       try {
         // Só os 30 registros mais recentes (não lê o histórico inteiro a cada abertura).
@@ -548,6 +600,8 @@
         $("progressoChecklistHoje").textContent = refeicoes.length ? feitas+" de "+refeicoes.length : "Sem checklist";
         $("progressoDataHoje").textContent = "Atualizado em "+new Date().toLocaleDateString("pt-BR");
         $("resumoChecklist").textContent = refeicoes.length ? feitas+" de "+refeicoes.length+" refeições concluídas" : "Checklist de hoje";
+        $("graficoPeso").innerHTML = desenharGraficoPeso(comPeso);
+        $("adesaoSemana").innerHTML = resumoSemana(registros);
         $("historicoPeso").innerHTML = comPeso.length ? '<ul class="historico-peso-lista">'+comPeso.map(r=>'<li><span>'+escapeHTML(new Date(r.id+"T12:00:00").toLocaleDateString("pt-BR"))+'</span><strong>'+escapeHTML(r.peso.toLocaleString("pt-BR"))+' kg</strong></li>').join("")+'</ul>' : '<p class="cartao-vazio">Nenhum peso registrado ainda. Se esse acompanhamento estiver ativado, você pode informar seu peso no checklist diário.</p>';
       } catch(e) { console.error("Falha ao carregar progresso:",e); $("historicoPeso").textContent="Não foi possível carregar o histórico agora."; }
     }
@@ -603,9 +657,30 @@
 
     async function carregarConteudo() {
       atualizarAvisoSenha();
+      await carregarContatoNutri();
       await carregarCardapio();
       await Promise.all([carregarAnamnese(), carregarCheckin(), carregarProgressoCliente()]);
     }
+
+    let contatoNutri = null;
+    async function carregarContatoNutri() {
+      try { contatoNutri = await obterContatoNutri(); } catch (e) { console.warn("Contato da nutricionista indisponível:", e); }
+      const primeiro = (cliente.nome || "").trim().split(/\s+/)[0];
+      const zap = contatoNutri && contatoNutri.telefone
+        ? linkWhatsapp(contatoNutri.telefone, "Olá! Aqui é " + primeiro + ", cliente do AppNutri.") : null;
+      ["btnZapCardapio", "btnZapPerfil"].forEach((id) => {
+        if (zap) $(id).setAttribute("href", zap);
+        $(id).classList.toggle("escondido", !zap);
+      });
+      montarCabecalhoImpressao();
+    }
+
+    function montarCabecalhoImpressao() {
+      const linhas = ["Plano alimentar de " + (cliente.nome || "")];
+      if (contatoNutri && contatoNutri.nome) linhas.push("Nutricionista: " + contatoNutri.nome + (contatoNutri.crn ? " — " + contatoNutri.crn : ""));
+      $("cabecalhoImpressao").replaceChildren(...linhas.map((l, i) => { const e = document.createElement(i ? "p" : "h1"); e.textContent = l; return e; }));
+    }
+    $("btnImprimirCardapio").addEventListener("click", () => window.print());
 
     async function carregarCardapio() {
       try {

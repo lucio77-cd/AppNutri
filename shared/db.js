@@ -320,3 +320,9 @@ export async function obterConsentimento(clienteId) {
   const snap = await getDoc(ref);
   return snap.exists() ? snap.data() : null;
 }
+
+// Nome, CRN e telefone da nutricionista, publicados por ela para os clientes (config/publico).
+export async function obterContatoNutri() {
+  const snap = await getDoc(doc(db, "config", "publico"));
+  return snap.exists() ? snap.data() : null;
+}

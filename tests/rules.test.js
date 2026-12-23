@@ -299,6 +299,12 @@ describe("financeiro e agenda (só a nutricionista)", () => {
     await assertFails(cliente("cli1").doc("agenda/a1").get());
     await assertFails(cliente("cli1").doc("agenda/a3").set(comp));
   });
+  test("contato público (nome, CRN, telefone): clientes leem, só a nutricionista grava", async () => {
+    await assertSucceeds(nutri().doc("config/publico").set({ nome: "N", telefone: "49999999999" }));
+    await assertSucceeds(cliente("cli1").doc("config/publico").get());
+    await assertFails(cliente("cli1").doc("config/publico").set({ nome: "X" }));
+    await assertFails(env.unauthenticatedContext().firestore().doc("config/publico").get());
+  });
   test("configuração da nutricionista: só ela lê e grava", async () => {
     await assertSucceeds(nutri().doc("config/nutricionista").set({ perfil: { nome: "N" } }, { merge: true }));
     await assertFails(cliente("cli1").doc("config/nutricionista").get());

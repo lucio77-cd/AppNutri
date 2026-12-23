@@ -8,7 +8,8 @@
 // A CRIAÇÃO de contas de cliente não acontece mais aqui: ela é feita pela
 // servidor, em /api/criar-cliente (ver shared/db.js e api/_lib/servico.js).
 
-import { auth } from "./firebase-config.js";
+import { auth, db, PERSISTENCIA_OFFLINE } from "./firebase-config.js";
+import { terminate, clearIndexedDbPersistence } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 import {
   signInWithEmailAndPassword,
   sendPasswordResetEmail,
@@ -56,7 +57,17 @@ export async function alterarSenhaCliente(senhaAtual, novaSenha) {
 // Qualquer usuário logado com e-mail (a nutricionista também) troca a própria senha.
 export const alterarSenha = alterarSenhaCliente;
 
-export function logout() {
+// Ao sair, apaga os dados guardados no aparelho (cliente) antes de encerrar a sessão,
+// para um aparelho compartilhado não mostrar dados de saúde da pessoa anterior.
+export async function logout() {
+  if (PERSISTENCIA_OFFLINE) {
+    try {
+      await terminate(db);
+      await clearIndexedDbPersistence(db);
+    } catch (e) {
+      console.warn("Não foi possível limpar o cache local:", e);
+    }
+  }
   return signOut(auth);
 }
 

@@ -41,6 +41,12 @@ service cloud.firestore {
       allow read, write: if isNutri();
     }
 
+    // Contato profissional que os clientes podem ver (nome, CRN, telefone).
+    match /config/publico {
+      allow read: if request.auth != null;
+      allow write: if isNutri();
+    }
+
     // Modelos de cardápio reaproveitáveis (biblioteca pessoal dela).
     // Guardados como subcoleção "itens" dentro do doc config/modelosCardapio.
     match /config/modelosCardapio/itens/{modeloId} {

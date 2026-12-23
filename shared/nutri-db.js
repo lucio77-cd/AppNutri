@@ -35,6 +35,11 @@ export async function salvarConfig(parcial) {
   await setDoc(doc(db, "config", "nutricionista"), { ...parcial, atualizadoEm: serverTimestamp() }, { merge: true });
 }
 
+// Dados que os clientes podem ler: só nome, CRN e telefone profissional.
+export async function salvarContatoPublico({ nome, crn, telefone }) {
+  await setDoc(doc(db, "config", "publico"), { nome: nome || "", crn: crn || "", telefone: telefone || "", atualizadoEm: serverTimestamp() });
+}
+
 // ---------------- Financeiro ----------------
 // financeiro/{id}: { clienteId, clienteNome, descricao, tipo, valor, vencimento "AAAA-MM-DD",
 //                    status "pendente"|"pago", pagoEm "AAAA-MM-DD"|null, forma|null }
