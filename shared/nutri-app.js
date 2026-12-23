@@ -15,7 +15,7 @@ const ITENS = [
   { id: "config", rotulo: "Configurações", href: "/nutri/configuracoes.html" },
 ];
 
-function desenharMenu(ativo) {
+export function desenharMenu(ativo) {
   const alvo = document.getElementById("menuNutri");
   if (!alvo) return;
   alvo.innerHTML = `

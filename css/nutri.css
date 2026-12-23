@@ -341,6 +341,7 @@
 
 /* ---------- Estrutura geral da área da nutricionista ---------- */
 .container.largo { max-width: 980px; }
+.container.medio { max-width: 760px; }
 
 .menu-nutri {
   position: sticky; top: 0; z-index: 20;
@@ -410,3 +411,7 @@
 
 a.btn { text-decoration: none; color: #fff; }
 a.btn.btn-secundario { color: var(--cor-primaria); }
+
+/* Janela instalada (celular com entalhe, notebook): respeita as áreas seguras */
+.menu-nutri { padding-top: env(safe-area-inset-top); }
+@media (display-mode: standalone) { .menu-nutri { box-shadow: 0 1px 0 var(--cor-borda); } }

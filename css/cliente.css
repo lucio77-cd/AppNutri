@@ -157,4 +157,4 @@ body.pagina-area-cliente {
   .navegacao-cliente { position:fixed; top:auto; bottom:max(8px,env(safe-area-inset-bottom)); left:10px; right:10px; margin:0 auto; width:min(calc(100% - 20px),740px); box-shadow:0 8px 28px rgba(23,66,48,.18); }
   .resumo-inicio { gap:8px; }
   .atalho-cliente { padding:12px; }
-}
+}@media (max-width: 680px) { body.pagina-area-cliente .pwa-banner { bottom: calc(92px + env(safe-area-inset-bottom)); } }
