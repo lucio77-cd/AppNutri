@@ -106,7 +106,7 @@ async function criarCliente(request) {
       objetivo: texto(d.objetivo, 200),
       codigo,
       authUid: uid,
-      acompanhaDiario: false,
+      acompanhaDiario: true,
       primeiroAcessoConcluido: false,
       ativo: true,
       statusAcompanhamento: "ativo",

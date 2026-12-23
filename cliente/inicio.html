@@ -49,6 +49,12 @@
       </nav>
       <section id="viewInicio" class="cliente-view">
         <div class="painel-inicio"><p class="sobretitulo">SEU ACOMPANHAMENTO</p><h2>Vamos cuidar da sua rotina?</h2><p>Veja seu plano, acompanhe seus hábitos e registre sua evolução em um só lugar.</p></div>
+        <section id="avisoSenha" class="card escondido">
+          <h2>Troque sua senha provisória</h2>
+          <p class="texto-suave">A senha que sua nutricionista enviou foi feita para o primeiro acesso. Crie uma só sua (mínimo de 8 caracteres).</p>
+          <button type="button" class="btn" id="btnIrSenha">Trocar agora</button>
+          <button type="button" class="btn btn-secundario" id="btnAdiarSenha" style="margin-top:8px;">Depois</button>
+        </section>
         <div class="resumo-inicio">
           <button type="button" class="atalho-cliente" data-tela="cardapio"><span class="atalho-icone">♧</span><strong>Meu cardápio</strong><small id="resumoCardapio">Consulte seu plano alimentar</small><span class="atalho-link">Abrir →</span></button>
           <button type="button" class="atalho-cliente" data-tela="checklist"><span class="atalho-icone">☑</span><strong>Checklist de hoje</strong><small id="resumoChecklist">Acompanhe sua rotina</small><span class="atalho-link">Registrar →</span></button>
@@ -111,7 +117,7 @@
               <option value="">Não informar</option><option value="1">1 — Muito baixa</option><option value="2">2</option><option value="3">3 — Moderada</option><option value="4">4</option><option value="5">5 — Muito alta</option>
             </select>
           </div>
-          <button class="btn" type="submit">Salvar check-in de hoje</button>
+          <button class="btn btn-secundario" type="submit">Salvar agora</button>
           <p id="msgCheckin" class="erro escondido" role="alert"></p>
         </form>
       </section>
@@ -377,39 +383,106 @@
       }
     });
 
-    $("formCheckin").addEventListener("submit", async (evento) => {
-      evento.preventDefault();
-      esconderErro("msgCheckin");
-      const botao = $("formCheckin").querySelector("button[type=submit]");
-      botao.disabled = true;
-      try {
-        const refeicoes = [...document.querySelectorAll("[data-refeicao-id]")].map((el) => ({
-          id: el.dataset.refeicaoId,
-          nome: el.dataset.refeicaoNome,
-          feita: el.checked,
-        }));
-        const pesoTexto = $("pesoCheckin").value;
-        const fomeTexto = $("fomeCheckin").value;
-        const energiaTexto = $("energiaCheckin").value;
-        const dados = {
+    // Check-in: salva sozinho a cada marcação (sem depender do botão) e confere a data
+    // antes de gravar, para o app aberto de um dia para o outro não gravar no dia errado.
+    let dataCheckinCarregada = null, temporizadorCheckin = null, salvandoCheckin = false, checkinPendente = false;
+
+    function lerFormularioCheckin() {
+      const refeicoes = [...document.querySelectorAll("[data-refeicao-id]")].map((el) => ({
+        id: el.dataset.refeicaoId,
+        nome: el.dataset.refeicaoNome,
+        feita: el.checked,
+      }));
+      const pesoTexto = $("pesoCheckin").value.replace(",", ".");
+      const fomeTexto = $("fomeCheckin").value;
+      const energiaTexto = $("energiaCheckin").value;
+      const peso = pesoTexto === "" ? null : Number(pesoTexto);
+      return {
+        peso, pesoInvalido: peso !== null && !(peso > 0 && peso < 500),
+        dados: {
           refeicoes,
-          peso: pesoTexto === "" ? null : Number(pesoTexto),
+          peso,
           sintomas: {
             fome: fomeTexto === "" ? null : Number(fomeTexto),
             energia: energiaTexto === "" ? null : Number(energiaTexto),
           },
-        };
-        await salvarCheckin(cliente.id, dataLocalISO(), dados);
-        $("msgCheckin").textContent = "Check-in de hoje salvo.";
+        },
+      };
+    }
+
+    async function salvarCheckinAtual() {
+      if (!dataCheckinCarregada) return;
+      if (salvandoCheckin) { checkinPendente = true; return; }
+      if (dataCheckinCarregada !== dataLocalISO()) {
+        await carregarCheckin();
+        await carregarProgressoCliente();
+        mostrarErro("msgCheckin", "Um novo dia começou. Atualizamos a tela: marque suas refeições de hoje.");
+        return;
+      }
+      const { dados, pesoInvalido } = lerFormularioCheckin();
+      if (pesoInvalido) { mostrarErro("msgCheckin", "Confira o peso informado (use um valor entre 0 e 500 kg)."); return; }
+      salvandoCheckin = true;
+      const botao = $("formCheckin").querySelector("button[type=submit]");
+      botao.disabled = true;
+      try {
+        await salvarCheckin(cliente.id, dataCheckinCarregada, dados);
+        const hora = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+        $("msgCheckin").textContent = `Salvo às ${hora}.`;
         $("msgCheckin").classList.remove("escondido");
         $("msgCheckin").classList.add("mensagem-sucesso");
         await carregarProgressoCliente();
       } catch (erro) {
         console.error(erro);
-        mostrarErro("msgCheckin", "Não foi possível salvar o check-in. Tente novamente.");
+        mostrarErro("msgCheckin", "Não foi possível salvar agora. Verifique a conexão; vamos tentar de novo quando você marcar outra opção.");
       } finally {
+        salvandoCheckin = false;
         botao.disabled = false;
+        if (checkinPendente) { checkinPendente = false; agendarSalvarCheckin(0); }
       }
+    }
+
+    function agendarSalvarCheckin(espera) {
+      clearTimeout(temporizadorCheckin);
+      temporizadorCheckin = setTimeout(salvarCheckinAtual, espera);
+    }
+
+    $("formCheckin").addEventListener("submit", (evento) => {
+      evento.preventDefault();
+      esconderErro("msgCheckin");
+      clearTimeout(temporizadorCheckin);
+      salvarCheckinAtual();
+    });
+    $("formCheckin").addEventListener("change", () => { esconderErro("msgCheckin"); agendarSalvarCheckin(400); });
+    $("pesoCheckin").addEventListener("input", () => agendarSalvarCheckin(1500));
+
+    // App instalado fica aberto em segundo plano: ao voltar em outro dia, recarrega o dia.
+    document.addEventListener("visibilitychange", async () => {
+      if (document.visibilityState !== "visible" || !cliente || !dataCheckinCarregada) return;
+      if (dataCheckinCarregada !== dataLocalISO()) {
+        await carregarCheckin();
+        await carregarProgressoCliente();
+      }
+    });
+
+    // Senha provisória: lembrete no Início até a cliente trocar (ou adiar por 7 dias).
+    function chaveSenha() { return `appnutri.senha.${cliente.id}`; }
+    function atualizarAvisoSenha() {
+      let mostrar = true;
+      try {
+        const v = localStorage.getItem(chaveSenha());
+        if (v === "ok") mostrar = false;
+        else if (v && Date.now() - Number(v) < 7 * 86400000) mostrar = false;
+      } catch (_) {}
+      $("avisoSenha").classList.toggle("escondido", !mostrar);
+    }
+    $("btnIrSenha").addEventListener("click", () => {
+      navegarPara("perfil");
+      $("formSenha").scrollIntoView({ behavior: "smooth", block: "center" });
+      $("senhaAtual").focus({ preventScroll: true });
+    });
+    $("btnAdiarSenha").addEventListener("click", () => {
+      try { localStorage.setItem(chaveSenha(), String(Date.now())); } catch (_) {}
+      $("avisoSenha").classList.add("escondido");
     });
 
     function navegarPara(tela) {
@@ -442,6 +515,8 @@
       botao.disabled = true;
       try {
         await alterarSenhaCliente(atual, nova);
+        try { localStorage.setItem(chaveSenha(), "ok"); } catch (_) {}
+        $("avisoSenha").classList.add("escondido");
         $("formSenha").reset();
         msg.textContent = "Senha alterada com sucesso.";
         msg.classList.remove("escondido");
@@ -515,15 +590,19 @@
         await carregarConteudo();
       } catch (erro) {
         console.error("ERRO AO CARREGAR ÁREA DO CLIENTE:", { etapa: etapaCarregamento, erro });
-        const codigoErro = erro?.code || erro?.message || "erro desconhecido";
-        mostrarErro(
-          "msgGeral",
-          `Falha ao carregar sua área na etapa "${etapaCarregamento}" (${codigoErro}). Tente novamente; se persistir, avise sua nutricionista.`
-        );
+        const codigoErro = erro?.code || "";
+        if (codigoErro === "permission-denied" || codigoErro === "unauthenticated") {
+          // Acesso alterado ou suspenso enquanto o app estava aberto: volta ao login com aviso claro.
+          try { sessionStorage.setItem("avisoLogin", "Seu acesso foi alterado ou suspenso. Entre novamente ou fale com sua nutricionista."); } catch (_) {}
+          await logout();
+          return;
+        }
+        mostrarErro("msgGeral", "Não foi possível carregar sua área agora. Verifique sua conexão e tente novamente; se continuar, avise sua nutricionista.");
       }
     });
 
     async function carregarConteudo() {
+      atualizarAvisoSenha();
       await carregarCardapio();
       await Promise.all([carregarAnamnese(), carregarCheckin(), carregarProgressoCliente()]);
     }
@@ -593,7 +672,7 @@
         const hoje = dataLocalISO();
         const checkin = await obterCheckin(cliente.id, hoje);
         const refeicoes = cardapioAtual?.refeicoes || [];
-        $("statusCheckin").textContent = `Registre como foi sua rotina em ${new Date().toLocaleDateString("pt-BR")}.`;
+        $("statusCheckin").textContent = `Registre como foi sua rotina em ${new Date().toLocaleDateString("pt-BR")}. O que você marcar é salvo automaticamente.`;
         $("listaCheckin").innerHTML = refeicoes.length
           ? refeicoes.map((r, i) => {
               const id = r.id || `refeicao-${i + 1}`;
@@ -605,6 +684,7 @@
         $("fomeCheckin").value = checkin?.sintomas?.fome ?? "";
         $("energiaCheckin").value = checkin?.sintomas?.energia ?? "";
         $("formCheckin").classList.remove("escondido");
+        dataCheckinCarregada = hoje;
       } catch (erro) {
         console.error(erro);
         $("statusCheckin").textContent = "Não foi possível carregar o check-in de hoje.";

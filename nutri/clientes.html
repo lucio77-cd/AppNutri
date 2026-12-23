@@ -65,22 +65,22 @@
 
   <div class="modal escondido" id="modalAcesso">
     <div class="modal-conteudo">
-      <h2>Acesso criado</h2>
-      <p>Envie estes dados para o cliente:</p>
-      <p><strong>ID do cliente (interno):</strong></p>
-      <div class="codigo-senha" id="idClienteGerado"></div>
-      <p><strong>Login / código:</strong></p>
+      <h2 id="acessoTitulo">Acesso do cliente</h2>
+      <p><strong>Código de acesso:</strong></p>
       <div class="codigo-senha" id="codigoGerado"></div>
-      <p><strong>Senha:</strong></p>
+      <p><strong>Senha provisória:</strong></p>
       <div class="codigo-senha" id="senhaGerada"></div>
-      <button class="btn" id="btnCopiar">Copiar código e senha</button>
+      <p><strong>Mensagem pronta para enviar:</strong></p>
+      <textarea id="mensagemAcesso" readonly rows="9" style="width:100%;padding:10px;border:1px solid var(--cor-borda);border-radius:8px;font:inherit;font-size:14px;"></textarea>
+      <a class="btn" id="btnWhatsAcesso" href="#" target="_blank" rel="noopener" style="margin-top:8px;">Enviar por WhatsApp</a>
+      <button class="btn btn-secundario" id="btnCopiar" style="margin-top:8px;">Copiar mensagem</button>
       <button class="btn btn-secundario" id="btnFecharAcesso" style="margin-top: 8px;">Fechar</button>
     </div>
   </div>
 
   <script type="module">
     import { iniciarPaginaNutri } from "/shared/nutri-app.js";
-    import { escaparHtml } from "/shared/util.js";
+    import { escaparHtml, linkWhatsapp } from "/shared/util.js";
     import { listarTodosClientes, alterarStatusCliente, arquivarCliente, cadastrarNovoCliente, redefinirSenhaCliente } from "/shared/db.js";
     import { obterAlertasCliente, alertaProximaConsulta, configurarAlertas } from "/shared/cardapio.js";
     import { obterConfig } from "/shared/nutri-db.js";
@@ -92,6 +92,34 @@
         document.getElementById("modalNovoCliente").classList.remove("escondido");
       }
     });
+
+    // Mostra o acesso do cliente com uma mensagem pronta (link do app + passo a passo).
+    // `senha` vazia = só o código (a senha não fica guardada em lugar nenhum).
+    function mostrarAcesso({ nome, telefone, codigo, senha, titulo }) {
+      const primeiro = (nome || "").trim().split(/\s+/)[0] || "";
+      const link = `${location.origin}/cliente/login.html`;
+      const linhas = [
+        `Olá${primeiro ? ", " + primeiro : ""}! Segue seu acesso ao AppNutri:`,
+        "",
+        `Endereço: ${link}`,
+        `Código de acesso: ${codigo || ""}`,
+        senha ? `Senha provisória: ${senha}` : "Senha: a que você já usa (se esqueceu, me avise que gero outra).",
+        "",
+        "No primeiro acesso você aceita o termo de consentimento, preenche a anamnese e troca a senha em Perfil > Alterar senha.",
+        "Dica: abra o endereço no celular e instale o app (no iPhone: Compartilhar > Adicionar à Tela de Início).",
+      ];
+      const mensagem = linhas.join("\n");
+      document.getElementById("acessoTitulo").textContent = titulo || "Acesso do cliente";
+      document.getElementById("codigoGerado").textContent = codigo || "Código não encontrado neste cadastro";
+      document.getElementById("senhaGerada").textContent = senha || "Por segurança, a senha não fica salva. Se o cliente perdeu a senha, use o botão \"Nova senha\".";
+      document.getElementById("mensagemAcesso").value = mensagem;
+      const zap = document.getElementById("btnWhatsAcesso");
+      zap.href = linkWhatsapp(telefone, mensagem) || `https://wa.me/?text=${encodeURIComponent(mensagem)}`;
+      const copiar = document.getElementById("btnCopiar");
+      copiar.textContent = "Copiar mensagem";
+      copiar.onclick = () => navigator.clipboard.writeText(mensagem).then(() => { copiar.textContent = "Copiado"; });
+      document.getElementById("modalAcesso").classList.remove("escondido");
+    }
 
     function statusDoCliente(c) {
       return c.statusAcompanhamento || (c.ativo === false ? "suspenso" : "ativo");
@@ -175,11 +203,7 @@
             if (!cliente) return;
             const acao = btn.dataset.acao;
             if (acao === "acesso") {
-              document.getElementById("idClienteGerado").textContent = cliente.id;
-              document.getElementById("codigoGerado").textContent = cliente.codigo || "Código não encontrado neste cadastro";
-              document.getElementById("senhaGerada").textContent = "Por segurança, a senha não fica salva. Se o cliente perdeu a senha, use o botão \"Nova senha\".";
-              document.getElementById("btnCopiar").onclick = () => navigator.clipboard.writeText(`ID: ${cliente.id}\nLogin/código: ${cliente.codigo || ""}`);
-              document.getElementById("modalAcesso").classList.remove("escondido");
+              mostrarAcesso({ nome: cliente.nome, telefone: cliente.contato && cliente.contato.telefone, codigo: cliente.codigo, senha: "", titulo: "Acesso do cliente" });
               return;
             }
             if (acao === "novasenha") {
@@ -187,11 +211,7 @@
               try {
                 btn.disabled = true;
                 const { codigo, senha } = await redefinirSenhaCliente(id);
-                document.getElementById("idClienteGerado").textContent = id;
-                document.getElementById("codigoGerado").textContent = codigo;
-                document.getElementById("senhaGerada").textContent = senha;
-                document.getElementById("btnCopiar").onclick = () => navigator.clipboard.writeText(`ID: ${id}\nLogin/código: ${codigo}\nNova senha: ${senha}`);
-                document.getElementById("modalAcesso").classList.remove("escondido");
+                mostrarAcesso({ nome: cliente.nome, telefone: cliente.contato && cliente.contato.telefone, codigo, senha, titulo: "Nova senha gerada" });
                 await carregarClientes();
               } catch (err) {
                 console.error("Erro ao gerar nova senha:", err);
@@ -282,19 +302,12 @@
       const botaoCriar = e.currentTarget.querySelector('button[type="submit"]');
       botaoCriar.disabled = true;
       try {
-        const { clienteId, codigo, senha } = await cadastrarNovoCliente(dados);
+        const { codigo, senha } = await cadastrarNovoCliente(dados);
 
         modalNovo.classList.add("escondido");
         document.getElementById("formNovoCliente").reset();
 
-        document.getElementById("idClienteGerado").textContent = clienteId;
-        document.getElementById("codigoGerado").textContent = codigo;
-        document.getElementById("senhaGerada").textContent = senha;
-        modalAcesso.classList.remove("escondido");
-
-        document.getElementById("btnCopiar").onclick = () => {
-          navigator.clipboard.writeText(`ID: ${clienteId}\nLogin/código: ${codigo}\nSenha temporária: ${senha}`);
-        };
+        mostrarAcesso({ nome: dados.nome, telefone: dados.contato.telefone, codigo, senha, titulo: "Cliente criado" });
 
         carregarClientes();
       } catch (err) {
