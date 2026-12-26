@@ -34,3 +34,10 @@ npm test
 ```
 
 Rode sempre que mexer em `firestore.rules`.
+
+## Privacidade e LGPD
+
+- `/privacidade.html`: política de privacidade pública (texto-modelo; retenção de 5 anos após o fim do acompanhamento — confirme com seu CRN/jurídico).
+- Cliente: aba Perfil → "Privacidade e meus dados" (ver consentimento, pedir cópia/exclusão por WhatsApp, **revogar**). Revogado = área bloqueada até aceitar de novo; dados mantidos.
+- Nutricionista: ficha do cliente → "Privacidade (LGPD)" mostra o consentimento e baixa os dados do cliente em JSON; o Início alerta consentimento revogado.
+- Exclusão definitiva: só para cadastros arquivados, em Clientes → "Excluir definitivamente" (digitar o nome). Apaga login, cadastro com histórico e lançamentos de financeiro/agenda (`/api/excluir-cliente`); fica apenas `auditExclusoes/{id}` sem dados pessoais. **Republique o `firestore.rules`** após atualizar.

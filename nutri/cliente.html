@@ -200,6 +200,16 @@
     </div>
 
     <div class="secao">
+      <h2>Privacidade (LGPD)</h2>
+      <div class="card">
+        <p id="textoPrivacidade">Carregando...</p>
+        <button type="button" class="btn btn-secundario" id="btnBaixarCliente">Baixar dados deste cliente (JSON)</button>
+        <p class="texto-suave">Use para atender pedido de cópia do titular. Para excluir de vez, arquive o cadastro e use “Excluir definitivamente” em Clientes.</p>
+        <p id="msgPrivacidade" class="erro escondido"></p>
+      </div>
+    </div>
+
+    <div class="secao">
       <h2>Dados cadastrais</h2>
       <div class="card">
         <form id="formDados">
@@ -230,12 +240,14 @@
     import { desenharMenu } from "/shared/nutri-app.js";
     import {
       listarSessoes,
-      obterCliente, atualizarCliente, obterAnamneseInicial, marcarAnamneseRevisada,
+      obterCliente, obterConsentimento, atualizarCliente, obterAnamneseInicial, marcarAnamneseRevisada,
       criarSessao, criarCardapio, obterCardapioVigente, listarCardapios,
       listarModelosCardapio, salvarModeloCardapio, listarUltimosCheckins,
       criarObservacaoNutri, listarObservacoesNutri, atualizarStatusObservacaoNutri,
     } from "/shared/db.js";
     import { obterAlertasCliente, calcularAdesao } from "/shared/cardapio.js";
+    import { exportarCliente } from "/shared/nutri-db.js";
+    import { baixarArquivo } from "/shared/util.js";
 
     const params = new URLSearchParams(window.location.search);
     const clienteId = params.get("id");
@@ -347,7 +359,35 @@
       document.getElementById("editObjetivo").value = cliente.objetivo || "";
       document.getElementById("editProximaConsulta").value = cliente.proximaConsulta || "";
       document.getElementById("editAcompanha").checked = cliente.acompanhaDiario === true;
+      carregarPrivacidade();
     }
+
+    async function carregarPrivacidade() {
+      const el = document.getElementById("textoPrivacidade");
+      try {
+        const c = await obterConsentimento(clienteId);
+        const data = (v) => (v && v.toDate ? v.toDate().toLocaleDateString("pt-BR") : "");
+        if (!c) el.textContent = "Consentimento ainda não registrado. O cliente verá o termo no primeiro acesso.";
+        else if (c.revogadoEm != null) el.textContent = "⚠ Consentimento REVOGADO em " + data(c.revogadoEm) + ". A área do cliente está bloqueada até ele concordar de novo. Evite novos registros até lá.";
+        else el.textContent = "Consentimento aceito em " + data(c.aceitoEm) + " (termo versão " + (c.versao || "1") + ").";
+      } catch (e) {
+        console.error(e);
+        el.textContent = "Não foi possível ler o consentimento.";
+      }
+    }
+
+    document.getElementById("btnBaixarCliente").addEventListener("click", async (ev) => {
+      const b = ev.currentTarget; b.disabled = true;
+      try {
+        const dados = await exportarCliente(clienteId);
+        const nome = (clienteAtual && clienteAtual.nome || "cliente").normalize("NFD").replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "").toLowerCase();
+        baixarArquivo("dados-" + nome + "-" + new Date().toISOString().slice(0, 10) + ".json", JSON.stringify(dados, null, 2), "application/json");
+      } catch (e) {
+        console.error(e);
+        const m = document.getElementById("msgPrivacidade");
+        m.textContent = "Não foi possível baixar os dados agora."; m.classList.remove("escondido");
+      } finally { b.disabled = false; }
+    });
 
     async function carregarAlertas() {
       try {

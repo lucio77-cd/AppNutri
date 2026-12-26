@@ -81,7 +81,7 @@
   <script type="module">
     import { iniciarPaginaNutri } from "/shared/nutri-app.js";
     import { escaparHtml, linkWhatsapp } from "/shared/util.js";
-    import { listarTodosClientes, alterarStatusCliente, arquivarCliente, cadastrarNovoCliente, redefinirSenhaCliente } from "/shared/db.js";
+    import { listarTodosClientes, alterarStatusCliente, arquivarCliente, excluirClienteDefinitivo, cadastrarNovoCliente, redefinirSenhaCliente } from "/shared/db.js";
     import { obterAlertasCliente, alertaProximaConsulta, configurarAlertas } from "/shared/cardapio.js";
     import { obterConfig } from "/shared/nutri-db.js";
 
@@ -172,7 +172,8 @@
                  <button type="button" class="btn btn-acao btn-acesso" data-acao="novasenha" data-id="${escaparHtml(c.id)}">Nova senha</button>
                  <button type="button" class="btn btn-acao btn-retomar" data-acao="reativar" data-id="${escaparHtml(c.id)}">Retomar</button>
                  <button type="button" class="btn btn-acao btn-arquivar" data-acao="arquivar" data-id="${escaparHtml(c.id)}">Arquivar</button>`
-              : `<button type="button" class="btn btn-acao btn-retomar" data-acao="restaurar" data-id="${escaparHtml(c.id)}">Restaurar</button>`;
+              : `<button type="button" class="btn btn-acao btn-retomar" data-acao="restaurar" data-id="${escaparHtml(c.id)}">Restaurar</button>
+                 <button type="button" class="btn btn-acao btn-suspender" data-acao="excluir" data-id="${escaparHtml(c.id)}">Excluir definitivamente</button>`;
           return `
             <div class="cliente-linha">
               <div class="cliente-info" data-abrir="${escaparHtml(c.id)}">
@@ -232,6 +233,11 @@
               } else if (acao === "restaurar") {
                 if (!confirm(`Restaurar o cadastro de ${cliente.nome}? Ele volta para a lista como "em acompanhamento".`)) return;
                 await alterarStatusCliente(id, "ativo");
+              } else if (acao === "excluir") {
+                const digitado = prompt(`EXCLUSÃO DEFINITIVA de ${cliente.nome}.\n\nIsso apaga o login, o cadastro, anamnese, sessões, cardápios, check-ins e também os lançamentos de financeiro e agenda dessa pessoa. Não tem volta.\n\nAntes, abra a ficha e use "Baixar dados deste cliente" se precisar guardar uma cópia. A guarda mínima é de 5 anos após o fim do acompanhamento.\n\nPara confirmar, digite o nome completo:`);
+                if (digitado === null) return;
+                await excluirClienteDefinitivo(id, digitado);
+                alert("Cadastro excluído definitivamente.");
               } else if (acao === "arquivar") {
                 if (!confirm(`Arquivar o cadastro de ${cliente.nome}? Ele sairá da lista ativa, mas os registros serão preservados e não serão apagados definitivamente.`)) return;
                 await arquivarCliente(id);

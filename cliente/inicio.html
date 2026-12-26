@@ -33,6 +33,8 @@
     <section id="secaoConsentimento" class="card escondido">
       <h2>Antes de começar</h2>
       <p>Para usar esta área, precisamos registrar seu consentimento para o tratamento dos dados pessoais e de saúde que você decidir informar. Esses dados serão usados para acompanhar seu atendimento nutricional e serão acessíveis à sua nutricionista.</p>
+      <p id="avisoRevogado" class="aviso-consentimento escondido">Você revogou seu consentimento. Enquanto não concordar de novo, sua área fica bloqueada; seus registros anteriores continuam guardados com sua nutricionista.</p>
+      <p>Leia a <a href="/privacidade.html" target="_blank" rel="noopener">política de privacidade</a> para saber quais dados são tratados, por quanto tempo e quais são seus direitos.</p>
       <div class="aviso-consentimento">Preencha apenas informações verdadeiras e relevantes ao seu atendimento. Se tiver dúvidas sobre o uso dos dados, converse com sua nutricionista antes de continuar.</div>
       <label class="checkin-refeicao"><input type="checkbox" id="aceiteConsentimento"><span>Li as informações acima e concordo com o uso dos meus dados para o acompanhamento nutricional.</span></label>
       <button id="btnAceitarConsentimento" class="btn" type="button">Concordar e continuar</button>
@@ -137,6 +139,15 @@
         <dl class="perfil-dados"><div><dt>Data de nascimento</dt><dd id="perfilNascimento">Não informada</dd></div><div><dt>Contato</dt><dd id="perfilContato">Não informado</dd></div><div><dt>Status do acompanhamento</dt><dd id="perfilStatus">Ativo</dd></div><div><dt>Anamnese</dt><dd id="perfilAnamnese">Não preenchida</dd></div></dl>
         <button type="button" class="btn btn-secundario" data-tela="anamnese">Consultar anamnese</button><a class="btn btn-secundario escondido" id="btnZapPerfil" href="#" target="_blank" rel="noopener">Falar com minha nutricionista</a><button type="button" id="btnSairPerfil" class="btn btn-secundario">Sair da conta</button>
       </section>
+      <section class="card" id="cartaoPrivacidade">
+        <h2>Privacidade e meus dados</h2>
+        <p class="texto-suave">Seus dados são usados só para o seu acompanhamento nutricional. <a href="/privacidade.html" target="_blank" rel="noopener">Ler a política de privacidade</a>.</p>
+        <p id="textoConsentimento" class="texto-suave"></p>
+        <a class="btn btn-secundario" id="btnPedirDados" href="#" target="_blank" rel="noopener">Pedir cópia ou exclusão dos meus dados</a>
+        <button type="button" class="btn btn-secundario" id="btnRevogar" style="margin-top:8px;">Revogar meu consentimento</button>
+        <p id="msgPrivacidade" class="erro escondido" role="alert"></p>
+      </section>
+
       <section class="card">
         <h2>Alterar senha</h2>
         <p class="texto-suave">Troque a senha temporária que a nutricionista entregou por uma só sua (mínimo de 8 caracteres).</p>
@@ -168,7 +179,7 @@
       collection, query, where, limit, getDocs, getDoc, doc,
     } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
     import {
-      obterCardapioVigente, obterConsentimento, aceitarConsentimento,
+      obterCardapioVigente, obterConsentimento, aceitarConsentimento, revogarConsentimento,
       obterAnamneseInicial, salvarAnamneseInicial, obterCheckin, salvarCheckin,
       atualizarCliente, listarUltimosCheckins, obterContatoNutri,
     } from "/shared/db.js";
@@ -378,6 +389,8 @@
         await aceitarConsentimento(cliente.id, "Consentimento AppNutri — versão 1\n" + textoExibido, 1);
         await atualizarCliente(cliente.id, { primeiroAcessoConcluido: true });
         consentimentoAceito = true;
+        dataConsentimento = new Date();
+        $("avisoRevogado").classList.add("escondido");
         $("secaoConsentimento").classList.add("escondido");
         $("conteudoCliente").classList.remove("escondido");
         await carregarConteudo();
@@ -634,6 +647,11 @@
         etapaCarregamento = "consultar consentimento";
         const consentimento = await obterConsentimento(cliente.id);
         consentimentoAceito = Boolean(consentimento && consentimento.revogadoEm == null);
+        if (consentimento) {
+          const a = consentimento.aceitoEm;
+          dataConsentimento = a && a.toDate ? a.toDate() : null;
+          if (consentimento.revogadoEm != null) $("avisoRevogado").classList.remove("escondido");
+        }
         if (!consentimentoAceito) {
           $("secaoConsentimento").classList.remove("escondido");
           $("conteudoCliente").classList.add("escondido");
@@ -663,6 +681,36 @@
     }
 
     let contatoNutri = null;
+    let dataConsentimento = null;
+
+    function atualizarCartaoPrivacidade() {
+      const quando = dataConsentimento ? " em " + dataConsentimento.toLocaleDateString("pt-BR") : "";
+      $("textoConsentimento").textContent = "Você concordou com o uso dos seus dados" + quando + ". Pode mudar de ideia quando quiser.";
+      const primeiro = (cliente.nome || "").trim().split(/\s+/)[0];
+      const link = contatoNutri && contatoNutri.telefone
+        ? linkWhatsapp(contatoNutri.telefone, "Olá! Aqui é " + primeiro + ". Gostaria de pedir uma cópia dos meus dados ou a exclusão deles, conforme a LGPD.") : null;
+      const btn = $("btnPedirDados");
+      if (link) btn.setAttribute("href", link);
+      btn.classList.toggle("escondido", !link);
+    }
+
+    $("btnRevogar").addEventListener("click", async () => {
+      if (!confirm("Revogar seu consentimento? Sua área será bloqueada até você concordar de novo. Seus registros anteriores continuam guardados com sua nutricionista.")) return;
+      const b = $("btnRevogar"); b.disabled = true; esconderErro("msgPrivacidade");
+      try {
+        await revogarConsentimento(cliente.id);
+        consentimentoAceito = false;
+        $("avisoRevogado").classList.remove("escondido");
+        $("conteudoCliente").classList.add("escondido");
+        $("secaoConsentimento").classList.remove("escondido");
+        $("aceiteConsentimento").checked = false;
+        window.scrollTo({ top: 0 });
+      } catch (e) {
+        console.error(e);
+        mostrarErro("msgPrivacidade", "Não foi possível revogar agora. Tente de novo ou fale com sua nutricionista.");
+      } finally { b.disabled = false; }
+    });
+
     async function carregarContatoNutri() {
       try { contatoNutri = await obterContatoNutri(); } catch (e) { console.warn("Contato da nutricionista indisponível:", e); }
       const primeiro = (cliente.nome || "").trim().split(/\s+/)[0];
@@ -673,6 +721,7 @@
         $(id).classList.toggle("escondido", !zap);
       });
       montarCabecalhoImpressao();
+      atualizarCartaoPrivacidade();
     }
 
     function montarCabecalhoImpressao() {

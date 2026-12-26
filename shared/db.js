@@ -87,6 +87,11 @@ export async function arquivarCliente(clienteId) {
   await definirStatus(clienteId, "excluido");
 }
 
+// Exclusão definitiva e irreversível (só cadastros arquivados). O servidor confere o nome digitado.
+export async function excluirClienteDefinitivo(clienteId, confirmacao) {
+  await chamarApi("excluir-cliente", { clienteId, confirmacao });
+}
+
 // Busca um cliente específico — para abrir a página dele.
 export async function obterCliente(clienteId) {
   const snap = await getDoc(doc(db, "clientes", clienteId));

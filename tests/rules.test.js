@@ -254,6 +254,16 @@ describe("consentimento LGPD", () => {
   });
 });
 
+describe("registro de exclusões definitivas", () => {
+  test("só a nutricionista lê; ninguém grava pelo navegador", async () => {
+    await env.withSecurityRulesDisabled((ctx) => ctx.firestore().doc("auditExclusoes/e1").set({ clienteId: "c1" }));
+    await assertSucceeds(nutri().doc("auditExclusoes/e1").get());
+    await assertFails(cliente("cli1").doc("auditExclusoes/e1").get());
+    await assertFails(nutri().doc("auditExclusoes/e2").set({ clienteId: "c2" }));
+    await assertFails(nutri().doc("auditExclusoes/e1").delete());
+  });
+});
+
 describe("trilha de auditoria", () => {
   test("ninguém grava pelo navegador (só o servidor /api); ninguém edita ou apaga", async () => {
     await assertFails(cliente("cli1").doc("clientes/c1/auditLog/l1").set({ acao: "x" }));

@@ -223,4 +223,55 @@ async function definirStatusCliente(request) {
   return { ok: true };
 }
 
-module.exports = { ApiError, UID_NUTRICIONISTA, criarCliente, redefinirSenhaCliente, definirStatusCliente };
+// Exclusão definitiva (LGPD): só para cadastros já arquivados e com o nome digitado
+// como confirmação. Apaga login, cadastro com todo o histórico e os lançamentos
+// financeiros/agenda ligados ao cliente. Deixa apenas um registro mínimo, sem dados
+// pessoais, em auditExclusoes (prova de que o pedido foi atendido).
+async function excluirCliente(request) {
+  exigirNutricionista(request);
+  const dados = request.data || {};
+  const clienteId = texto(dados.clienteId, 128);
+  const confirmacao = texto(dados.confirmacao, 200);
+  if (!clienteId || clienteId.includes("/")) throw new ApiError("invalid-argument", "Cliente inválido.");
+
+  const db = admin.firestore();
+  const ref = db.collection("clientes").doc(clienteId);
+  const snap = await ref.get();
+  if (!snap.exists) throw new ApiError("not-found", "Cliente não encontrado.");
+  const cliente = snap.data();
+
+  if (cliente.statusAcompanhamento !== "excluido") {
+    throw new ApiError("invalid-argument", "Arquive o cadastro antes de excluir definitivamente.");
+  }
+  const norm = (s) => String(s || "").trim().replace(/\s+/g, " ").toLowerCase();
+  if (!confirmacao || norm(confirmacao) !== norm(cliente.nome)) {
+    throw new ApiError("invalid-argument", "O nome digitado não confere com o do cadastro.");
+  }
+
+  if (cliente.authUid) {
+    try {
+      await admin.auth().deleteUser(cliente.authUid);
+    } catch (err) {
+      if (err.code !== "auth/user-not-found") throw err;
+    }
+  }
+
+  for (const colecao of ["financeiro", "agenda"]) {
+    const ligados = await db.collection(colecao).where("clienteId", "==", clienteId).get();
+    for (let i = 0; i < ligados.docs.length; i += 400) {
+      const lote = db.batch();
+      ligados.docs.slice(i, i + 400).forEach((d) => lote.delete(d.ref));
+      await lote.commit();
+    }
+  }
+  await db.recursiveDelete(ref);
+
+  await db.collection("auditExclusoes").add({
+    clienteId,
+    excluidoEm: admin.firestore.FieldValue.serverTimestamp(),
+    por: UID_NUTRICIONISTA,
+  });
+  return { ok: true };
+}
+
+module.exports = { ApiError, UID_NUTRICIONISTA, criarCliente, redefinirSenhaCliente, definirStatusCliente, excluirCliente };

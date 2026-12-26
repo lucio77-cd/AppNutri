@@ -77,6 +77,12 @@ service cloud.firestore {
 
     // ---------- Cliente ----------
 
+    // Registro mínimo (sem dados pessoais) de exclusões definitivas; escrita só pelo servidor.
+    match /auditExclusoes/{id} {
+      allow read: if isNutri();
+      allow write: if false;
+    }
+
     match /clientes/{id} {
       // Leitura direta de um cadastro: nutricionista ou o próprio cliente ativo.
       allow get: if isNutri() || isDono(id);

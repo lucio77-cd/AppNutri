@@ -6,7 +6,7 @@
 import { db } from "./firebase-config.js";
 import {
   collection, doc, addDoc, setDoc, getDoc, getDocs, updateDoc, deleteDoc,
-  query, orderBy, limit, serverTimestamp,
+  query, where, orderBy, limit, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 
 // ---------------- Perfil e configurações ----------------
@@ -132,6 +132,27 @@ function simplificar(v) {
 async function lerColecao(...caminho) {
   const snap = await getDocs(collection(db, ...caminho));
   return snap.docs.map((d) => ({ id: d.id, ...simplificar(d.data()) }));
+}
+
+// Cópia dos dados de UM cliente (direito de acesso/portabilidade, LGPD art. 18).
+export async function exportarCliente(clienteId) {
+  const snap = await getDoc(doc(db, "clientes", clienteId));
+  if (!snap.exists()) throw new Error("Cliente não encontrado.");
+  const dados = { id: snap.id, ...simplificar(snap.data()) };
+  const sub = ["anamneseInicial", "sessoes", "cardapios", "checkins", "observacoesNutri", "consentimentos"];
+  for (const nome of sub) {
+    try { dados[nome] = await lerColecao("clientes", clienteId, nome); } catch (_) { dados[nome] = []; }
+  }
+  const filtrar = async (colecao) => {
+    const q = query(collection(db, colecao), where("clienteId", "==", clienteId));
+    return (await getDocs(q)).docs.map((d) => ({ id: d.id, ...simplificar(d.data()) }));
+  };
+  return {
+    exportadoEm: new Date().toISOString(),
+    cliente: dados,
+    financeiro: await filtrar("financeiro").catch(() => []),
+    agenda: await filtrar("agenda").catch(() => []),
+  };
 }
 
 // Junta tudo o que a nutricionista pode ver num único objeto JSON.

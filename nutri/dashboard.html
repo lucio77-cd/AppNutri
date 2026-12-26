@@ -63,7 +63,7 @@
   <script type="module">
     import { iniciarPaginaNutri } from "/shared/nutri-app.js";
     import { escaparHtml, hojeISO, mesISO, formatarMoeda, formatarDataISO, diasAte } from "/shared/util.js";
-    import { listarTodosClientes, obterAnamneseInicial } from "/shared/db.js";
+    import { listarTodosClientes, obterAnamneseInicial, obterConsentimento } from "/shared/db.js";
     import { obterAlertasCliente, configurarAlertas } from "/shared/cardapio.js";
     import { obterConfig, listarLancamentos, listarAgenda, TIPOS_CONSULTA } from "/shared/nutri-db.js";
 
@@ -125,6 +125,8 @@
           const textos = [];
           const anamnese = await obterAnamneseInicial(c.id).catch(() => null);
           if (anamnese && anamnese.status === "enviada") textos.push("Anamnese para revisar");
+          const consent = await obterConsentimento(c.id).catch(() => null);
+          if (consent && consent.revogadoEm != null) textos.push("Consentimento revogado (área bloqueada)");
           if (c.primeiroAcessoConcluido) {
             const resumo = await obterAlertasCliente(c.id, c);
             resumo.forEach((a) => textos.push(a.texto));
