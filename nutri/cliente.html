@@ -246,7 +246,8 @@
       criarObservacaoNutri, listarObservacoesNutri, atualizarStatusObservacaoNutri,
     } from "/shared/db.js";
     import { obterAlertasCliente, calcularAdesao } from "/shared/cardapio.js";
-    import { exportarCliente } from "/shared/nutri-db.js";
+    import { exportarCliente, listarDecisoesPontos, salvarDecisaoPonto } from "/shared/nutri-db.js";
+    import { calcularPontos, preferenciasAcompanhamento, VERSAO_REGRAS } from "/shared/pontos-atencao.js";
     import { baixarArquivo } from "/shared/util.js";
 
     const params = new URLSearchParams(window.location.search);
@@ -432,16 +433,108 @@
       div.innerHTML = `
         <p><strong>Status:</strong> <span class="tag-status">${escaparTexto(anamnese.status || "rascunho")}</span></p>
         ${anamnese.versaoFormulario ? "<p>Formulário estruturado v" + escaparTexto(anamnese.versaoFormulario) + "</p>" : ""}
+        <div id="pontosAtencao"></div>
         ${Object.keys(respostas).length ? gruposHTML : "<p>Ainda não há respostas estruturadas registradas.</p>"}
         ${legado}
         ${anamnese.status !== "revisada" ? '<button class="btn btn-secundario small-btn" id="btnRevisarAnamnese">Marcar como revisada</button>' : ""}
       `;
+      renderizarPontos(anamnese);
       const btn = document.getElementById("btnRevisarAnamnese");
       if (btn) btn.addEventListener("click", async () => {
         btn.disabled = true;
         try { await marcarAnamneseRevisada(clienteId); await carregarAnamnese(); }
         catch (e) { btn.disabled = false; console.error(e); alert("Não foi possível marcar a anamnese como revisada."); }
       });
+    }
+
+    // ---------- Pontos de atenção (apoio à leitura; só a nutricionista vê) ----------
+    // Calculados na hora a partir das respostas; só a decisão fica guardada.
+    function dataDecisao(d) {
+      const v = d && d.em && d.em.toDate ? d.em.toDate() : null;
+      return v ? v.toLocaleDateString("pt-BR") : "";
+    }
+
+    async function renderizarPontos(anamnese) {
+      const el = document.getElementById("pontosAtencao");
+      if (!el) return;
+      if (!["enviada", "revisada"].includes(anamnese.status)) { el.innerHTML = ""; return; }
+      const respostas = anamnese.respostasEstruturadas || {};
+      const pontos = calcularPontos(respostas);
+      const prefs = preferenciasAcompanhamento(respostas);
+      let decisoes = {};
+      let erroDecisoes = false;
+      try { decisoes = await listarDecisoesPontos(clienteId); } catch (e) { console.error("Decisões dos pontos:", e); erroDecisoes = true; }
+
+      const visiveis = [], ignorados = [];
+      pontos.forEach((p) => {
+        const d = decisoes[p.id];
+        const mudou = d && d.assinatura !== p.assinatura;
+        if (d && d.decisao === "ignorado" && !mudou) ignorados.push(p);
+        else visiveis.push({ p, d: d && d.decisao !== "reaberto" ? d : null, mudou: Boolean(d && d.decisao !== "reaberto" && mudou) });
+      });
+
+      const cartao = ({ p, d, mudou }) => {
+        const frase = d && d.frase ? d.frase : p.rascunhoPES;
+        let estado = "";
+        if (d && (d.decisao === "confirmado" || d.decisao === "editado")) {
+          estado = `<p class="ponto-estado">${d.decisao === "editado" ? "Editado" : "Confirmado"} por você em ${escaparTexto(dataDecisao(d))}.</p>`;
+        }
+        if (mudou) estado += `<p class="ponto-estado ponto-aviso">As respostas mudaram desde a sua decisão anterior. Revise.</p>`;
+        return `
+          <article class="ponto-atencao" data-ponto="${escaparTexto(p.id)}">
+            <header><strong>${escaparTexto(p.nome)}</strong>
+              <span class="ponto-nivel ponto-nivel-${escaparTexto(p.nivel)}">${escaparTexto(p.rotuloNivel)}</span></header>
+            ${estado}
+            <details open><summary>Por que apareceu</summary>
+              <ul>${p.evidencias.map((e) => `<li>${escaparTexto(e.pergunta)} <strong>${escaparTexto(e.resposta)}</strong></li>`).join("")}</ul></details>
+            <details><summary>Perguntas sugeridas para a consulta</summary>
+              <ul>${p.perguntas.map((q) => `<li>${escaparTexto(q)}</li>`).join("")}</ul></details>
+            <label>Frase de trabalho (rascunho: edite ou apague)
+              <textarea rows="4" maxlength="600" data-frase>${escaparTexto(frase)}</textarea></label>
+            <div class="ponto-acoes">
+              <button type="button" class="btn small-btn" data-acao="confirmar">${d ? "Salvar" : "Confirmar"}</button>
+              <button type="button" class="btn btn-secundario small-btn" data-acao="ignorar">Ignorar</button>
+            </div>
+          </article>`;
+      };
+
+      el.innerHTML = `
+        <div class="pontos-atencao">
+          <h3>Pontos de atenção</h3>
+          <p class="texto-suave">Apoio à leitura das respostas: não é diagnóstico e só você vê. Regras versão ${VERSAO_REGRAS}, a validar com a nutricionista.</p>
+          ${erroDecisoes ? '<p class="erro">Não foi possível carregar suas decisões anteriores.</p>' : ""}
+          ${visiveis.length ? visiveis.map(cartao).join("") : "<p>Nenhum ponto de atenção a revisar nas respostas.</p>"}
+          ${ignorados.length ? `<details class="ponto-ignorados"><summary>${ignorados.length} ignorado(s)</summary>
+            <ul>${ignorados.map((p) => `<li>${escaparTexto(p.nome)} <button type="button" class="btn btn-secundario small-btn" data-reabrir="${escaparTexto(p.id)}">Reconsiderar</button></li>`).join("")}</ul></details>` : ""}
+          ${prefs.length ? `<h3>Preferências de acompanhamento</h3>
+            <dl class="anamnese-respostas">${prefs.map((x) => `<div><dt>${escaparTexto(x.rotulo)}</dt><dd>${escaparTexto(x.valor)}</dd></div>`).join("")}</dl>` : ""}
+        </div>`;
+
+      const porId = Object.fromEntries(pontos.map((p) => [p.id, p]));
+      el.querySelectorAll("article[data-ponto]").forEach((art) => {
+        const p = porId[art.dataset.ponto];
+        art.querySelectorAll("[data-acao]").forEach((b) => b.addEventListener("click", async () => {
+          b.disabled = true;
+          try {
+            const frase = art.querySelector("[data-frase]").value;
+            const ignorar = b.dataset.acao === "ignorar";
+            const decisao = ignorar ? "ignorado" : (frase.trim() !== p.rascunhoPES.trim() ? "editado" : "confirmado");
+            await salvarDecisaoPonto(clienteId, p.id, { decisao, frase, assinatura: p.assinatura, versaoRegras: VERSAO_REGRAS });
+            await renderizarPontos(anamnese);
+          } catch (e) {
+            console.error(e); b.disabled = false;
+            alert("Não foi possível salvar a decisão. Tente de novo.");
+          }
+        }));
+      });
+      el.querySelectorAll("[data-reabrir]").forEach((b) => b.addEventListener("click", async () => {
+        b.disabled = true;
+        try {
+          const p = porId[b.dataset.reabrir];
+          await salvarDecisaoPonto(clienteId, p.id, { decisao: "reaberto", frase: "", assinatura: p.assinatura, versaoRegras: VERSAO_REGRAS });
+          await renderizarPontos(anamnese);
+        } catch (e) { console.error(e); b.disabled = false; alert("Não foi possível reabrir."); }
+      }));
     }
 
     // ---------- Caderno privado da nutricionista ----------

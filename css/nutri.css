@@ -415,3 +415,20 @@ a.btn.btn-secundario { color: var(--cor-primaria); }
 /* Janela instalada (celular com entalhe, notebook): respeita as áreas seguras */
 .menu-nutri { padding-top: env(safe-area-inset-top); }
 @media (display-mode: standalone) { .menu-nutri { box-shadow: 0 1px 0 var(--cor-borda); } }
+
+/* Pontos de atenção da anamnese */
+.pontos-atencao { margin: 12px 0 16px; }
+.pontos-atencao h3 { margin: 12px 0 4px; }
+.ponto-atencao { border: 1px solid var(--cor-borda); border-radius: 12px; padding: 12px; margin: 10px 0; background: #fff; }
+.ponto-atencao header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.ponto-atencao ul { margin: 6px 0 6px 18px; padding: 0; }
+.ponto-atencao textarea { width: 100%; box-sizing: border-box; margin-top: 4px; font: inherit; padding: 8px; border: 1px solid var(--cor-borda); border-radius: 8px; }
+.ponto-nivel { font-size: 13px; font-weight: 600; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--cor-borda); }
+.ponto-nivel-observar { background: #f3f3f3; color: #444; }
+.ponto-nivel-conversar { background: #fff4d6; color: #7a5200; border-color: #f0d58a; }
+.ponto-nivel-priorizar { background: #fde4e1; color: #8a1c10; border-color: #f2b3ab; }
+.ponto-estado { font-size: 14px; color: var(--cor-texto-suave); margin: 6px 0; }
+.ponto-aviso { color: #8a1c10; font-weight: 600; }
+.ponto-acoes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.ponto-acoes .btn { width: auto; }
+.ponto-ignorados { margin: 8px 0; }

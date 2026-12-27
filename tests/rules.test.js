@@ -6,6 +6,8 @@
 
 const { test, describe, before, beforeEach, after } = require("node:test");
 const fs = require("node:fs");
+const firebase = require("firebase/compat/app");
+require("firebase/compat/firestore"); // para FieldValue.serverTimestamp() (regra exige em == request.time)
 const path = require("node:path");
 const {
   initializeTestEnvironment,
@@ -251,6 +253,30 @@ describe("consentimento LGPD", () => {
   });
   test("nutricionista lê o consentimento", async () => {
     await assertSucceeds(nutri().doc("clientes/c1/consentimentos/v1").get());
+  });
+});
+
+describe("pontos de atenção da anamnese (decisões da nutricionista)", () => {
+  const valido = () => ({ decisao: "confirmado", frase: "texto", assinatura: "conversar|frutas=Raramente", versaoRegras: 1, por: UID_NUTRI, em: firebase.firestore.FieldValue.serverTimestamp() });
+  test("só a nutricionista lê e grava, com campos válidos", async () => {
+    await assertSucceeds(nutri().doc("clientes/c1/pontosAtencao/padrao").set(valido()));
+    await assertSucceeds(nutri().doc("clientes/c1/pontosAtencao/padrao").get());
+    await assertSucceeds(nutri().doc("clientes/c1/pontosAtencao/padrao").set({ ...valido(), decisao: "ignorado" }));
+  });
+  test("cliente (dona do cadastro) não lê nem grava", async () => {
+    await env.withSecurityRulesDisabled((ctx) => ctx.firestore().doc("clientes/c1/pontosAtencao/padrao").set({ decisao: "confirmado" }));
+    await assertFails(cliente("cli1").doc("clientes/c1/pontosAtencao/padrao").get());
+    await assertFails(cliente("cli1").doc("clientes/c1/pontosAtencao/rotina").set(valido()));
+    await assertFails(anonimo().doc("clientes/c1/pontosAtencao/padrao").get());
+  });
+  test("rejeita decisão inválida, campo extra, ponto desconhecido, 'por' de outra pessoa e exclusão", async () => {
+    await assertFails(nutri().doc("clientes/c1/pontosAtencao/padrao").set({ ...valido(), decisao: "talvez" }));
+    await assertFails(nutri().doc("clientes/c1/pontosAtencao/padrao").set({ ...valido(), extra: 1 }));
+    await assertFails(nutri().doc("clientes/c1/pontosAtencao/inventado").set(valido()));
+    await assertFails(nutri().doc("clientes/c1/pontosAtencao/padrao").set({ ...valido(), por: "outra" }));
+    await assertFails(nutri().doc("clientes/c1/pontosAtencao/padrao").set({ ...valido(), frase: "x".repeat(601) }));
+    await env.withSecurityRulesDisabled((ctx) => ctx.firestore().doc("clientes/c1/pontosAtencao/padrao").set({ decisao: "confirmado" }));
+    await assertFails(nutri().doc("clientes/c1/pontosAtencao/padrao").delete());
   });
 });
 

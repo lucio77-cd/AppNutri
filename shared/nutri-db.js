@@ -3,7 +3,7 @@
 // Dados exclusivos da nutricionista: perfil/configurações, financeiro e agenda.
 // (Clientes, cardápios etc. continuam em shared/db.js.)
 
-import { db } from "./firebase-config.js";
+import { db, UID_NUTRICIONISTA } from "./firebase-config.js";
 import {
   collection, doc, addDoc, setDoc, getDoc, getDocs, updateDoc, deleteDoc,
   query, where, orderBy, limit, serverTimestamp,
@@ -121,6 +121,29 @@ export async function excluirModeloCardapio(id) {
   await deleteDoc(doc(db, "config", "modelosCardapio", "itens", id));
 }
 
+// ---------------- Pontos de atenção da anamnese ----------------
+// Guarda SÓ a decisão da nutricionista (clientes/{id}/pontosAtencao/{pontoId}).
+// As respostas não são copiadas: os pontos são recalculados na hora (shared/pontos-atencao.js).
+
+export async function listarDecisoesPontos(clienteId) {
+  const snap = await getDocs(collection(db, "clientes", clienteId, "pontosAtencao"));
+  const mapa = {};
+  snap.docs.forEach((d) => { mapa[d.id] = d.data(); });
+  return mapa;
+}
+
+// decisao: "confirmado" | "editado" | "ignorado" | "reaberto"
+export async function salvarDecisaoPonto(clienteId, pontoId, { decisao, frase, assinatura, versaoRegras }) {
+  await setDoc(doc(db, "clientes", clienteId, "pontosAtencao", pontoId), {
+    decisao,
+    frase: String(frase || "").slice(0, 600),
+    assinatura: String(assinatura || "").slice(0, 1000),
+    versaoRegras,
+    por: UID_NUTRICIONISTA,
+    em: serverTimestamp(),
+  });
+}
+
 // ---------------- Exportação completa (cópia de segurança) ----------------
 function simplificar(v) {
   if (v && typeof v.toDate === "function") return v.toDate().toISOString();
@@ -139,7 +162,7 @@ export async function exportarCliente(clienteId) {
   const snap = await getDoc(doc(db, "clientes", clienteId));
   if (!snap.exists()) throw new Error("Cliente não encontrado.");
   const dados = { id: snap.id, ...simplificar(snap.data()) };
-  const sub = ["anamneseInicial", "sessoes", "cardapios", "checkins", "observacoesNutri", "consentimentos"];
+  const sub = ["anamneseInicial", "sessoes", "cardapios", "checkins", "observacoesNutri", "consentimentos", "pontosAtencao"];
   for (const nome of sub) {
     try { dados[nome] = await lerColecao("clientes", clienteId, nome); } catch (_) { dados[nome] = []; }
   }
@@ -158,7 +181,7 @@ export async function exportarCliente(clienteId) {
 // Junta tudo o que a nutricionista pode ver num único objeto JSON.
 export async function exportarTudo() {
   const clientes = await lerColecao("clientes");
-  const sub = ["anamneseInicial", "sessoes", "cardapios", "checkins", "observacoesNutri", "consentimentos", "auditLog"];
+  const sub = ["anamneseInicial", "sessoes", "cardapios", "checkins", "observacoesNutri", "consentimentos", "pontosAtencao", "auditLog"];
   for (const c of clientes) {
     for (const nome of sub) {
       try { c[nome] = await lerColecao("clientes", c.id, nome); } catch (_) { c[nome] = []; }

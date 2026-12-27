@@ -41,3 +41,11 @@ Rode sempre que mexer em `firestore.rules`.
 - Cliente: aba Perfil → "Privacidade e meus dados" (ver consentimento, pedir cópia/exclusão por WhatsApp, **revogar**). Revogado = área bloqueada até aceitar de novo; dados mantidos.
 - Nutricionista: ficha do cliente → "Privacidade (LGPD)" mostra o consentimento e baixa os dados do cliente em JSON; o Início alerta consentimento revogado.
 - Exclusão definitiva: só para cadastros arquivados, em Clientes → "Excluir definitivamente" (digitar o nome). Apaga login, cadastro com histórico e lançamentos de financeiro/agenda (`/api/excluir-cliente`); fica apenas `auditExclusoes/{id}` sem dados pessoais. **Republique o `firestore.rules`** após atualizar.
+
+## Pontos de atenção da anamnese
+
+Apoio à leitura das respostas na ficha do cliente (só a nutricionista vê; não é diagnóstico nem pontuação de triagem).
+- Regras em `shared/pontos-atencao.js` (**versão 1, a validar com a nutricionista**; ao mudar uma regra, aumente `VERSAO_REGRAS`). Calculadas na hora, no navegador.
+- Só a decisão (confirmado/editado/ignorado, frase de trabalho, hash das respostas, versão das regras, quem e quando) fica em `clientes/{id}/pontosAtencao/{ponto}`. Ignorado só volta se as respostas daquele ponto mudarem.
+- Teste das regras (sem emulador): `node --test tests/pontos-atencao.test.js`. Ele também confere se cada opção usada nas regras ainda existe no formulário (`cliente/inicio.html`).
+- Publique o `firestore.rules` atualizado.

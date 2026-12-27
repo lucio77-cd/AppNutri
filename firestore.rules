@@ -189,6 +189,23 @@ service cloud.firestore {
         allow delete: if false;
       }
 
+      // Decisões da nutricionista sobre os "pontos de atenção" da anamnese.
+      // Só ela lê e grava; a cliente nunca acessa. Sem exclusão (reabrir = decisão "reaberto").
+      match /pontosAtencao/{pontoId} {
+        allow read: if isNutri();
+        allow create, update: if isNutri()
+          && pontoId in ['clinico', 'padrao', 'rotina', 'relacao', 'digestivo', 'acesso']
+          && request.resource.data.keys().hasOnly(['decisao', 'frase', 'assinatura', 'versaoRegras', 'por', 'em'])
+          && request.resource.data.keys().hasAll(['decisao', 'frase', 'assinatura', 'versaoRegras', 'por', 'em'])
+          && request.resource.data.decisao in ['confirmado', 'editado', 'ignorado', 'reaberto']
+          && request.resource.data.frase is string && request.resource.data.frase.size() <= 600
+          && request.resource.data.assinatura is string && request.resource.data.assinatura.size() <= 1000
+          && request.resource.data.versaoRegras is int
+          && request.resource.data.por == request.auth.uid
+          && request.resource.data.em == request.time;
+        allow delete: if false;
+      }
+
       // Trilha de auditoria: escrita só pelo servidor (/api) (Admin SDK ignora as regras).
       match /auditLog/{logId} {
         allow read: if isNutri();
