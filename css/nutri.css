@@ -341,7 +341,7 @@
 
 /* ---------- Estrutura geral da área da nutricionista ---------- */
 .container.largo { max-width: 980px; }
-.container.medio { max-width: 760px; }
+.container.medio, .container.ficha { max-width: 760px; }
 
 .menu-nutri {
   position: sticky; top: 0; z-index: 20;
@@ -432,3 +432,56 @@ a.btn.btn-secundario { color: var(--cor-primaria); }
 .ponto-acoes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .ponto-acoes .btn { width: auto; }
 .ponto-ignorados { margin: 8px 0; }
+
+/* Busca de cliente no menu */
+.busca-global { position: relative; flex: 1 1 140px; order: 2; min-width: 120px; }
+.busca-global input { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--cor-borda); border-radius: 8px; font-size: 15px; background: #fff; }
+.busca-global-lista { position: absolute; left: 0; right: 0; top: calc(100% + 4px); min-width: 260px; list-style: none; margin: 0; padding: 4px; background: #fff;
+  border: 1px solid var(--cor-borda); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.12); z-index: 40; max-height: 60vh; overflow-y: auto; }
+.busca-global-lista li { border-radius: 8px; }
+.busca-global-lista li.ativo, .busca-global-lista li:hover { background: rgba(46,125,50,.12); }
+.busca-global-lista a { display: block; padding: 8px 10px; color: inherit; text-decoration: none; }
+.busca-global-lista span { display: block; font-size: 13px; color: var(--cor-texto-suave); }
+.busca-global-lista li.vazio { padding: 8px 10px; color: var(--cor-texto-suave); font-size: 14px; }
+@media (min-width: 720px) { .busca-global { order: 0; flex: 0 1 260px; } .menu-links { flex: 1 1 auto; } }
+
+/* Computador: aproveita a tela (o menu acompanha a largura do conteúdo) */
+@media (min-width: 1100px) {
+  .container.largo, .container.ficha, .menu-nutri-interno { max-width: 1180px; }
+}
+
+/* Lista de clientes: nome é link de verdade */
+a.cliente-nome { display: block; color: inherit; font-weight: 700; text-decoration: none; }
+a.cliente-nome:hover, a.cliente-nome:focus-visible { text-decoration: underline; color: var(--cor-primaria-escura); }
+
+/* Ficha do cliente em abas */
+.ficha-abas-barra { display: flex; flex-direction: column; gap: 4px; background: var(--cor-fundo, #f6f8f6); padding: 6px 0; margin: 8px 0 16px; z-index: 15; border-bottom: 1px solid var(--cor-borda); }
+.ficha-abas-nome { display: none; }
+.ficha-abas { display: flex; gap: 4px; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.ficha-abas button { padding: 8px 14px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--cor-texto-suave); font-size: 15px; cursor: pointer; white-space: nowrap; width: auto; }
+.ficha-abas button:hover { background: rgba(46,125,50,.08); }
+.ficha-abas button.ativa { background: rgba(46,125,50,.14); color: var(--cor-primaria-escura); font-weight: 600; border-color: rgba(46,125,50,.25); }
+.ficha-abas button:focus-visible { outline: 2px solid var(--cor-primaria); outline-offset: 1px; }
+.secao[hidden] { display: none; }
+@media (min-width: 720px) {
+  .ficha-abas-barra { position: sticky; top: var(--menu-h, 53px); flex-direction: row; align-items: center; gap: 16px; }
+  .ficha-abas-barra.compacta .ficha-abas-nome { display: block; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--cor-primaria-escura); }
+}
+/* Tela larga: duas colunas onde a consulta pede as informações lado a lado */
+@media (min-width: 1100px) {
+  #fichaConteudo { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; align-items: start; }
+  #fichaConteudo > .secao { grid-column: 1 / -1; }
+  #fichaConteudo[data-aba-ativa="consulta"] > .secao,
+  #fichaConteudo[data-aba-ativa="cadastro"] > .secao { grid-column: auto; }
+  .anamnese-colunas { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; align-items: start; }
+  .anamnese-colunas > #pontosAtencao:empty { display: none; }
+  .anamnese-colunas > #pontosAtencao:empty + .anamnese-respostas-col { grid-column: 1 / -1; }
+}
+
+/* Cabeçalho da ficha mais compacto no computador: sobra mais tela para o conteúdo */
+@media (min-width: 720px) {
+  #cabecalho { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 20px; }
+  #cabecalho h1 { font-size: 26px; margin: 4px 0; flex: 1 1 100%; }
+  #cabecalho p { margin: 0 0 6px; }
+  #anamnese > p { margin: 4px 0; }
+}

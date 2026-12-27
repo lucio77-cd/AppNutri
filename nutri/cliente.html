@@ -41,24 +41,37 @@
 </head>
 <body>
   <header id="menuNutri" class="menu-nutri"></header>
-  <div class="container medio">
+  <div class="container ficha">
     <div class="topo">
       <button class="sair" onclick="window.location.href='/nutri/clientes.html'">← Voltar para clientes</button>
     </div>
 
     <div id="cabecalho">Carregando cliente...</div>
 
-    <div class="secao">
+    <div class="ficha-abas-barra" id="fichaAbasBarra">
+      <strong class="ficha-abas-nome" id="fichaNomeBarra"></strong>
+      <div class="ficha-abas" role="tablist" aria-label="Seções da ficha">
+        <button type="button" role="tab" data-aba="resumo">Resumo</button>
+        <button type="button" role="tab" data-aba="consulta">Consulta</button>
+        <button type="button" role="tab" data-aba="cardapio">Cardápio</button>
+        <button type="button" role="tab" data-aba="progresso">Progresso</button>
+        <button type="button" role="tab" data-aba="cadastro">Cadastro e privacidade</button>
+      </div>
+    </div>
+
+    <div id="fichaConteudo" data-aba-ativa="resumo">
+
+    <div class="secao" data-aba="resumo">
       <h2>Alertas</h2>
       <div id="alertas">—</div>
     </div>
 
-    <div class="secao">
+    <div class="secao" data-aba="resumo">
       <h2>Anamnese inicial</h2>
       <div id="anamnese">—</div>
     </div>
 
-    <div class="secao" id="secaoObservacoes">
+    <div class="secao" data-aba="consulta" id="secaoObservacoes">
       <h2>📝 Caderno profissional</h2>
       <p class="texto-suave">Anotações privadas da nutricionista. Não são exibidas ao cliente.</p>
       <div class="card observacao-form-card">
@@ -90,7 +103,7 @@
       <div id="listaObservacoes" class="lista-observacoes"><p>Carregando observações...</p></div>
     </div>
 
-    <div class="secao">
+    <div class="secao" data-aba="consulta">
       <h2>Nova sessão (consulta)</h2>
       <div class="card">
         <form id="formSessao">
@@ -133,7 +146,7 @@
       </details>
     </div>
 
-    <div class="secao">
+    <div class="secao" data-aba="cardapio">
       <h2>Cardápio</h2>
       <div class="card">
         <div id="cardapioVigente">Carregando...</div>
@@ -192,14 +205,14 @@
       </details>
     </div>
 
-    <div class="secao">
+    <div class="secao" data-aba="progresso">
       <h2>Progresso</h2>
       <div class="card">
         <ul class="lista-simples" id="listaProgresso">Carregando...</ul>
       </div>
     </div>
 
-    <div class="secao">
+    <div class="secao" data-aba="cadastro">
       <h2>Privacidade (LGPD)</h2>
       <div class="card">
         <p id="textoPrivacidade">Carregando...</p>
@@ -209,7 +222,7 @@
       </div>
     </div>
 
-    <div class="secao">
+    <div class="secao" data-aba="cadastro">
       <h2>Dados cadastrais</h2>
       <div class="card">
         <form id="formDados">
@@ -232,6 +245,7 @@
         </form>
       </div>
     </div>
+    </div><!-- /fichaConteudo -->
   </div>
 
   <script type="module">
@@ -248,7 +262,7 @@
     import { obterAlertasCliente, calcularAdesao } from "/shared/cardapio.js";
     import { exportarCliente, listarDecisoesPontos, salvarDecisaoPonto } from "/shared/nutri-db.js";
     import { calcularPontos, preferenciasAcompanhamento, VERSAO_REGRAS } from "/shared/pontos-atencao.js";
-    import { baixarArquivo } from "/shared/util.js";
+    import { baixarArquivo, linkWhatsapp } from "/shared/util.js";
 
     const params = new URLSearchParams(window.location.search);
     const clienteId = params.get("id");
@@ -350,11 +364,14 @@
       }
       clienteAtual = cliente;
       const proxima = formatarDataISO(cliente.proximaConsulta);
+      const zap = linkWhatsapp(cliente.contato && cliente.contato.telefone, "");
       document.getElementById("cabecalho").innerHTML = `
         <h1>${escaparTexto(cliente.nome)}</h1>
         <p>${escaparTexto(cliente.objetivo || "Sem objetivo definido")}</p>
         ${proxima ? `<p><strong>Próxima consulta:</strong> ${escaparTexto(proxima)}</p>` : ""}
+        ${zap ? `<p><a class="btn btn-secundario small-btn" href="${escaparTexto(zap)}" target="_blank" rel="noopener">Abrir WhatsApp</a></p>` : ""}
       `;
+      document.getElementById("fichaNomeBarra").textContent = cliente.nome || "";
       document.getElementById("editNome").value = cliente.nome || "";
       document.getElementById("editTelefone").value = (cliente.contato && cliente.contato.telefone) || "";
       document.getElementById("editObjetivo").value = cliente.objetivo || "";
@@ -433,12 +450,25 @@
       div.innerHTML = `
         <p><strong>Status:</strong> <span class="tag-status">${escaparTexto(anamnese.status || "rascunho")}</span></p>
         ${anamnese.versaoFormulario ? "<p>Formulário estruturado v" + escaparTexto(anamnese.versaoFormulario) + "</p>" : ""}
-        <div id="pontosAtencao"></div>
-        ${Object.keys(respostas).length ? gruposHTML : "<p>Ainda não há respostas estruturadas registradas.</p>"}
+        <div class="anamnese-colunas">
+          <div id="pontosAtencao"></div>
+          <div class="anamnese-respostas-col">
+            ${Object.keys(respostas).length
+              ? `<button type="button" class="btn btn-secundario small-btn" id="btnToggleGrupos">Recolher respostas</button>${gruposHTML}`
+              : "<p>Ainda não há respostas estruturadas registradas.</p>"}
+          </div>
+        </div>
         ${legado}
         ${anamnese.status !== "revisada" ? '<button class="btn btn-secundario small-btn" id="btnRevisarAnamnese">Marcar como revisada</button>' : ""}
       `;
       renderizarPontos(anamnese);
+      const alternar = document.getElementById("btnToggleGrupos");
+      if (alternar) alternar.addEventListener("click", () => {
+        const grupos = div.querySelectorAll(".anamnese-grupo");
+        const abrir = [...grupos].some((g) => !g.open);
+        grupos.forEach((g) => { g.open = abrir; });
+        alternar.textContent = abrir ? "Recolher respostas" : "Expandir respostas";
+      });
       const btn = document.getElementById("btnRevisarAnamnese");
       if (btn) btn.addEventListener("click", async () => {
         btn.disabled = true;
@@ -446,6 +476,68 @@
         catch (e) { btn.disabled = false; console.error(e); alert("Não foi possível marcar a anamnese como revisada."); }
       });
     }
+
+    // ---------- Abas da ficha, atalhos e proteção contra perda de texto ----------
+    const ABAS = ["resumo", "consulta", "cardapio", "progresso", "cadastro"];
+    const conteudoFicha = document.getElementById("fichaConteudo");
+    const botoesAba = [...document.querySelectorAll(".ficha-abas [data-aba]")];
+
+    function abrirAba(id, gravarHash = true) {
+      if (!ABAS.includes(id)) id = "resumo";
+      conteudoFicha.dataset.abaAtiva = id;
+      conteudoFicha.querySelectorAll(":scope > .secao[data-aba]").forEach((s) => { s.hidden = s.dataset.aba !== id; });
+      botoesAba.forEach((b) => {
+        const ativa = b.dataset.aba === id;
+        b.setAttribute("aria-selected", String(ativa));
+        b.tabIndex = ativa ? 0 : -1;
+        b.classList.toggle("ativa", ativa);
+      });
+      if (gravarHash) history.replaceState(null, "", "#" + id);
+    }
+    botoesAba.forEach((b, i) => {
+      b.addEventListener("click", () => abrirAba(b.dataset.aba));
+      b.addEventListener("keydown", (e) => {
+        if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+        e.preventDefault();
+        const prox = botoesAba[(i + (e.key === "ArrowRight" ? 1 : botoesAba.length - 1)) % botoesAba.length];
+        abrirAba(prox.dataset.aba); prox.focus();
+      });
+    });
+    abrirAba(location.hash.slice(1), false);
+    window.addEventListener("hashchange", () => abrirAba(location.hash.slice(1), false));
+
+    // A barra de abas fica logo abaixo do menu fixo (altura medida, pois varia com a tela).
+    function ajustarAlturaMenu() {
+      const menu = document.getElementById("menuNutri");
+      if (menu) document.documentElement.style.setProperty("--menu-h", menu.offsetHeight + "px");
+    }
+    ajustarAlturaMenu();
+    window.addEventListener("resize", ajustarAlturaMenu);
+
+    // O nome do cliente só aparece na barra de abas quando o cabeçalho sai da tela.
+    if ("IntersectionObserver" in window) {
+      const barra = document.getElementById("fichaAbasBarra");
+      new IntersectionObserver(([e]) => barra.classList.toggle("compacta", !e.isIntersecting), { rootMargin: "-60px 0px 0px 0px" })
+        .observe(document.getElementById("cabecalho"));
+    }
+
+    // Ctrl+Enter (⌘+Enter) salva o caderno e a sessão sem sair do teclado.
+    ["formObservacao", "formSessao"].forEach((id) => {
+      const form = document.getElementById(id);
+      form.addEventListener("keydown", (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); form.requestSubmit(); }
+      });
+      const botao = form.querySelector("button[type=submit]");
+      if (botao) botao.title = "Atalho: Ctrl+Enter";
+    });
+
+    // Texto digitado e ainda não salvo: o navegador avisa antes de fechar ou sair da página.
+    window.addEventListener("beforeunload", (e) => {
+      const campos = ["obsAssunto", "obsTexto", "sPeso", "sAltura", "sObs", "dProblema", "dEtiologia", "dSinais"];
+      if (campos.some((id) => { const c = document.getElementById(id); return c && c.value.trim() !== ""; })) {
+        e.preventDefault(); e.returnValue = "";
+      }
+    });
 
     // ---------- Pontos de atenção (apoio à leitura; só a nutricionista vê) ----------
     // Calculados na hora a partir das respostas; só a decisão fica guardada.

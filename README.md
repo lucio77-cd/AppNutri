@@ -49,3 +49,9 @@ Apoio à leitura das respostas na ficha do cliente (só a nutricionista vê; nã
 - Só a decisão (confirmado/editado/ignorado, frase de trabalho, hash das respostas, versão das regras, quem e quando) fica em `clientes/{id}/pontosAtencao/{ponto}`. Ignorado só volta se as respostas daquele ponto mudarem.
 - Teste das regras (sem emulador): `node --test tests/pontos-atencao.test.js`. Ele também confere se cada opção usada nas regras ainda existe no formulário (`cliente/inicio.html`).
 - Publique o `firestore.rules` atualizado.
+
+## Uso no computador (nutricionista)
+
+- Ficha do cliente em abas (Resumo, Consulta, Cardápio, Progresso, Cadastro e privacidade); a aba fica no endereço (`#consulta`), a barra de abas acompanha a rolagem e, em tela larga, anamnese e consulta usam duas colunas.
+- Busca de cliente no menu de qualquer página: `/` ou `Ctrl+K`, setas e Enter. Na lista de Clientes, `/` vai ao campo de busca da página e Enter abre o primeiro resultado.
+- `Ctrl+Enter` salva o caderno e a sessão; o navegador avisa se houver texto não salvo ao sair.

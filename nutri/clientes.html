@@ -80,7 +80,7 @@
 
   <script type="module">
     import { iniciarPaginaNutri } from "/shared/nutri-app.js";
-    import { escaparHtml, linkWhatsapp } from "/shared/util.js";
+    import { escaparHtml, linkWhatsapp, formatarDataISO } from "/shared/util.js";
     import { listarTodosClientes, alterarStatusCliente, arquivarCliente, excluirClienteDefinitivo, cadastrarNovoCliente, redefinirSenhaCliente } from "/shared/db.js";
     import { obterAlertasCliente, alertaProximaConsulta, configurarAlertas } from "/shared/cardapio.js";
     import { obterConfig } from "/shared/nutri-db.js";
@@ -130,7 +130,19 @@
     document.getElementById("busca").addEventListener("input", (e) => {
       textoBusca = e.target.value.trim().toLowerCase();
       clearTimeout(temporizadorBusca);
-      temporizadorBusca = setTimeout(carregarClientes, 300);
+      temporizadorBusca = setTimeout(() => carregarClientes(false), 200);
+    });
+    // Enter na busca abre o primeiro cliente da lista.
+    document.getElementById("busca").addEventListener("keydown", (e) => {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      clearTimeout(temporizadorBusca);
+      const primeiro = document.querySelector("#listaClientes a.cliente-nome");
+      if (primeiro) window.location.href = primeiro.getAttribute("href");
+      else carregarClientes(false);
+    });
+    document.getElementById("busca").addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { e.target.value = ""; textoBusca = ""; carregarClientes(false); }
     });
 
     // Arquivados ficam escondidos por padrão (os registros continuam preservados
@@ -138,13 +150,17 @@
     let mostrarArquivados = false;
     document.getElementById("chkArquivados").addEventListener("change", (e) => {
       mostrarArquivados = e.target.checked;
-      carregarClientes();
+      carregarClientes(false);
     });
 
-    async function carregarClientes() {
+    // `recarregar=false`: só refiltra o que já foi lido (busca e filtro não releem o banco).
+    let todosCache = null;
+    const alertasCache = new Map();
+    async function carregarClientes(recarregar = true) {
       const div = document.getElementById("listaClientes");
       try {
-        const todos = await listarTodosClientes();
+        if (recarregar || !todosCache) { todosCache = await listarTodosClientes(); alertasCache.clear(); }
+        const todos = todosCache;
         const clientes = todos.filter((c) => (mostrarArquivados || statusDoCliente(c) !== "excluido")
           && (!textoBusca || `${c.nome || ""} ${c.objetivo || ""}`.toLowerCase().includes(textoBusca)));
 
@@ -174,11 +190,15 @@
                  <button type="button" class="btn btn-acao btn-arquivar" data-acao="arquivar" data-id="${escaparHtml(c.id)}">Arquivar</button>`
               : `<button type="button" class="btn btn-acao btn-retomar" data-acao="restaurar" data-id="${escaparHtml(c.id)}">Restaurar</button>
                  <button type="button" class="btn btn-acao btn-suspender" data-acao="excluir" data-id="${escaparHtml(c.id)}">Excluir definitivamente</button>`;
+          const proxima = status === "excluido" ? "" : formatarDataISO(c.proximaConsulta);
+          const nomeHtml = status === "excluido"
+            ? `<div class="cliente-nome">${escaparHtml(c.nome || "Sem nome")}</div>`
+            : `<a class="cliente-nome" href="/nutri/cliente.html?id=${encodeURIComponent(c.id)}">${escaparHtml(c.nome || "Sem nome")}</a>`;
           return `
             <div class="cliente-linha">
               <div class="cliente-info" data-abrir="${escaparHtml(c.id)}">
-                <div class="cliente-nome">${escaparHtml(c.nome || "Sem nome")}</div>
-                <div class="cliente-objetivo">${escaparHtml(c.objetivo || "Sem objetivo definido")}</div>
+                ${nomeHtml}
+                <div class="cliente-objetivo">${escaparHtml(c.objetivo || "Sem objetivo definido")}${proxima ? ` · Próxima consulta: ${escaparHtml(proxima)}` : ""}</div>
                 <div class="cliente-status status-${escaparHtml(status)}">${statusTexto}</div>
                 <div id="badges-${escaparHtml(c.id)}">${c.primeiroAcessoConcluido ? "" : '<span class="badge-alerta">Aguardando 1º acesso</span>'}</div>
               </div>
@@ -188,7 +208,8 @@
         }).join("");
 
         div.querySelectorAll("[data-abrir]").forEach((el) => {
-          el.addEventListener("click", () => {
+          el.addEventListener("click", (ev) => {
+            if (ev.target.closest("a")) return; // o próprio link cuida (inclusive Ctrl+clique em nova aba)
             const cliente = clientes.find((c) => c.id === el.dataset.abrir);
             if (cliente && statusDoCliente(cliente) !== "excluido") {
               window.location.href = `/nutri/cliente.html?id=${encodeURIComponent(cliente.id)}`;
@@ -257,6 +278,7 @@
           if (statusDoCliente(c) !== "ativo") return;
           const container = document.getElementById(`badges-${c.id}`);
           if (!container) return;
+          if (alertasCache.has(c.id)) { container.innerHTML = alertasCache.get(c.id); return; }
           try {
             if (!c.primeiroAcessoConcluido) {
               // Ainda não acessou: mostra só o aviso de consulta, se houver
@@ -272,6 +294,7 @@
                 .map((a) => `<span class="badge-alerta">${escaparHtml(a.texto)}</span>`)
                 .join(" ");
             }
+            alertasCache.set(c.id, container.innerHTML);
           } catch (err) {
             console.error(`Erro ao buscar alertas de ${c.id}`, err);
           }
