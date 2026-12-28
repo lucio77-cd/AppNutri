@@ -1,0 +1,47 @@
+name: Testes
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  logica:
+    name: Sintaxe e lógica (pontos, agenda, servidor)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Sintaxe dos arquivos JS
+        run: |
+          set -e
+          for f in shared/*.js api/*.js api/_lib/*.js tests/*.js sw.js; do
+            node --check "$f"
+          done
+      - name: Pontos de atenção
+        run: node --test tests/pontos-atencao.test.js
+      - name: Agenda
+        run: node --test tests/agenda-util.test.js
+      - name: Lógica do servidor (firebase-admin simulado)
+        run: node tests/servidor.test.js
+
+  regras:
+    name: Regras do Firestore (emulador)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Instalar dependências dos testes
+        working-directory: tests
+        run: npm ci --no-audit --no-fund
+      - name: Rodar testes das regras
+        working-directory: tests
+        run: npm test

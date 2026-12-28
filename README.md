@@ -37,7 +37,7 @@ Rode sempre que mexer em `firestore.rules`.
 
 ## Privacidade e LGPD
 
-- `/privacidade.html`: política de privacidade pública (texto-modelo; retenção de 5 anos após o fim do acompanhamento — confirme com seu CRN/jurídico).
+- `/privacidade.html`: política de privacidade pública (texto-modelo; guarda do prontuário por 20 anos após o último registro (Resolução CFN 594/2017) — a nutricionista deve confirmar com seu CRN).
 - Cliente: aba Perfil → "Privacidade e meus dados" (ver consentimento, pedir cópia/exclusão por WhatsApp, **revogar**). Revogado = área bloqueada até aceitar de novo; dados mantidos.
 - Nutricionista: ficha do cliente → "Privacidade (LGPD)" mostra o consentimento e baixa os dados do cliente em JSON; o Início alerta consentimento revogado.
 - Exclusão definitiva: só para cadastros arquivados, em Clientes → "Excluir definitivamente" (digitar o nome). Apaga login, cadastro com histórico e lançamentos de financeiro/agenda (`/api/excluir-cliente`); fica apenas `auditExclusoes/{id}` sem dados pessoais. **Republique o `firestore.rules`** após atualizar.
@@ -62,3 +62,7 @@ Apoio à leitura das respostas na ficha do cliente (só a nutricionista vê; nã
 - Consulta "vencida sem marcação" = agendada que já terminou; aparece em destaque na Agenda e avisada no Início.
 - A Agenda define `cliente.proximaConsulta` (usado nos alertas e listas): marcar, editar, realizar, cancelar, faltar, reabrir ou excluir recalcula o campo. Se nada muda para o cliente, o cadastro não é tocado.
 - Regras de agenda testadas sem emulador: `node --test tests/agenda-util.test.js`.
+
+## Testes automáticos (GitHub Actions)
+
+O workflow `.github/workflows/testes.yml` roda a cada push e pull request: sintaxe dos JS, pontos de atenção, agenda, lógica do servidor (`tests/servidor.test.js`, com firebase-admin simulado) e as regras do Firestore no emulador (`tests/rules.test.js`). Resultado: aba **Actions** do repositório. Localmente: `node --test tests/pontos-atencao.test.js tests/agenda-util.test.js`, `node tests/servidor.test.js` e `cd tests && npm ci && npm test` (precisa de Java).

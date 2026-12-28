@@ -255,7 +255,8 @@
                 if (!confirm(`Restaurar o cadastro de ${cliente.nome}? Ele volta para a lista como "em acompanhamento".`)) return;
                 await alterarStatusCliente(id, "ativo");
               } else if (acao === "excluir") {
-                const digitado = prompt(`EXCLUSÃO DEFINITIVA de ${cliente.nome}.\n\nIsso apaga o login, o cadastro, anamnese, sessões, cardápios, check-ins e também os lançamentos de financeiro e agenda dessa pessoa. Não tem volta.\n\nAntes, abra a ficha e use "Baixar dados deste cliente" se precisar guardar uma cópia. A guarda mínima é de 5 anos após o fim do acompanhamento.\n\nPara confirmar, digite o nome completo:`);
+                if (!confirm(`ATENÇÃO — prazo de guarda do prontuário\n\nA Resolução CFN 594/2017 manda guardar o prontuário por 20 anos após o último registro. Apagar ${cliente.nome} agora só é adequado se esse prazo já passou, se o cadastro foi feito por engano/teste ou se você já tem outra cópia guardada conforme a norma e o seu CRN.\n\nSe houver dúvida, NÃO exclua: use "Arquivar", que preserva os registros.\n\nDeseja continuar para a exclusão definitiva?`)) return;
+                const digitado = prompt(`EXCLUSÃO DEFINITIVA de ${cliente.nome}.\n\nIsso apaga o login, o cadastro, anamnese, sessões, cardápios, check-ins e também os lançamentos de financeiro e agenda dessa pessoa. Não tem volta.\n\nAntes, abra a ficha e use "Baixar dados deste cliente" para guardar uma cópia.\n\nPara confirmar, digite o nome completo:`);
                 if (digitado === null) return;
                 await excluirClienteDefinitivo(id, digitado);
                 alert("Cadastro excluído definitivamente.");
