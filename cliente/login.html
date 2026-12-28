@@ -17,7 +17,14 @@
   <link rel="stylesheet" href="/css/cliente.css">
 </head>
 <body class="pagina-login-cliente">
-  <p id="verificandoSessao" style="text-align:center; margin-top: 40vh; color: #555;">Entrando…</p>
+  <p id="verificandoSessao" style="text-align:center; margin-top: 40vh; color: #555;">Verificando acesso…</p>
+  <script>
+    // Se o script do aplicativo não carregar (sem internet na 1ª visita, bloqueio), mostra o formulário mesmo assim.
+    setTimeout(function () {
+      var v = document.getElementById("verificandoSessao"), c = document.getElementById("conteudoLogin");
+      if (v) v.remove(); if (c) c.style.visibility = "";
+    }, 6000);
+  </script>
   <main class="login-cliente-wrap" id="conteudoLogin" style="visibility:hidden">
     <section class="marca-cliente">
       <div class="marca-icone" aria-hidden="true">+</div>
@@ -49,14 +56,18 @@
     import { loginCliente, aguardarSessao } from "/shared/auth.js";
 
     // Já logado como cliente? Vai direto para a área, sem mostrar o formulário.
+    function mostrarFormulario() {
+      const v = document.getElementById("verificandoSessao");
+      if (v) v.remove();
+      document.getElementById("conteudoLogin").style.visibility = "";
+    }
     aguardarSessao().then((user) => {
       if (user && user.email && user.email.endsWith("@clientes.appnutri.local")) {
         window.location.replace("/cliente/inicio.html");
         return;
       }
-      document.getElementById("verificandoSessao").remove();
-      document.getElementById("conteudoLogin").style.visibility = "";
-    });
+      mostrarFormulario();
+    }).catch(mostrarFormulario);
 
     const form = document.getElementById("formLogin");
     const codigo = document.getElementById("codigo");

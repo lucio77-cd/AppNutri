@@ -17,7 +17,14 @@
   <link rel="stylesheet" href="/css/nutri.css">
 </head>
 <body>
-  <p id="verificandoSessao" style="text-align:center; margin-top: 40vh; color: #555;">Entrando…</p>
+  <p id="verificandoSessao" style="text-align:center; margin-top: 40vh; color: #555;">Verificando acesso…</p>
+  <script>
+    // Se o script do aplicativo não carregar (sem internet na 1ª visita, bloqueio), mostra o formulário mesmo assim.
+    setTimeout(function () {
+      var v = document.getElementById("verificandoSessao"), c = document.getElementById("conteudoLogin");
+      if (v) v.remove(); if (c) c.style.visibility = "";
+    }, 6000);
+  </script>
   <div class="container" id="conteudoLogin" style="visibility:hidden">
     <h1>Entrar</h1>
     <div class="card">
@@ -42,14 +49,18 @@
     import { UID_NUTRICIONISTA } from "/shared/firebase-config.js";
 
     // Já logada? Vai direto para o Início, sem mostrar o formulário.
+    function mostrarFormulario() {
+      const v = document.getElementById("verificandoSessao");
+      if (v) v.remove();
+      document.getElementById("conteudoLogin").style.visibility = "";
+    }
     aguardarSessao().then((user) => {
       if (user && user.uid === UID_NUTRICIONISTA) {
         window.location.replace("/nutri/dashboard.html");
         return;
       }
-      document.getElementById("verificandoSessao").remove();
-      document.getElementById("conteudoLogin").style.visibility = "";
-    });
+      mostrarFormulario();
+    }).catch(mostrarFormulario);
 
     const form = document.getElementById("formLogin");
     const msgErro = document.getElementById("msgErro");

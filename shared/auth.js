@@ -71,32 +71,35 @@ export async function logout() {
   return signOut(auth);
 }
 
-// Espera o Firebase restaurar a sessão guardada no aparelho antes de decidir
-// se a pessoa está logada. Sem isso, a primeira resposta pode vir "sem usuário"
-// e a página protegida manda para o login, que aparece por um instante mesmo
-// com a pessoa já logada (o "pisca a página de logar e depois entra").
-export async function aguardarSessao() {
-  if (typeof auth.authStateReady === "function") {
-    // Sem internet a restauração pode demorar; não travar a tela por isso.
-    await Promise.race([auth.authStateReady(), new Promise((r) => setTimeout(r, 3000))]);
-  }
-  return auth.currentUser;
+// Espera o Firebase restaurar a sessão guardada no aparelho e devolve o usuário
+// (ou null). Usa o primeiro aviso do onAuthStateChanged, que só vem depois da
+// restauração, então funciona em qualquer versão do SDK. Com o limite de tempo,
+// uma restauração lenta (sem internet) não trava a tela.
+export function aguardarSessao(limiteMs = 3000) {
+  return new Promise((resolve) => {
+    let resolvido = false;
+    let cancelar = () => {};
+    const fim = (user) => {
+      if (resolvido) return;
+      resolvido = true;
+      clearTimeout(timer);
+      try { cancelar(); } catch (_) {}
+      resolve(user);
+    };
+    const timer = setTimeout(() => fim(auth.currentUser), limiteMs);
+    cancelar = onAuthStateChanged(auth, fim, () => fim(auth.currentUser));
+    if (resolvido) cancelar();
+  });
 }
 
+// Observa o login/logout. O Firebase só avisa depois de restaurar a sessão, mas
+// esperamos aguardarSessao() antes de registrar, para a página protegida nunca
+// receber um "sem usuário" provisório e mandar para o login antes da hora.
 export function observarLogin(callback) {
-  let sessaoPronta = false;
-  const pendentes = [];
-  const entregar = (user) => {
-    if (!sessaoPronta && !user) { pendentes.push(user); return; }
-    callback(user);
-  };
-  const cancelar = onAuthStateChanged(auth, entregar);
+  let cancelado = false;
+  let cancelarObservador = () => {};
   aguardarSessao().then(() => {
-    sessaoPronta = true;
-    // Se a sessão restaurada trouxe usuário, o onAuthStateChanged já chamou
-    // com ele; só entregamos o "sem usuário" guardado se continuar sem.
-    if (!auth.currentUser && pendentes.length) callback(null);
-    pendentes.length = 0;
+    if (!cancelado) cancelarObservador = onAuthStateChanged(auth, callback);
   });
-  return cancelar;
+  return () => { cancelado = true; cancelarObservador(); };
 }
