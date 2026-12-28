@@ -116,6 +116,17 @@ export async function excluirCompromisso(id) {
   await deleteDoc(doc(db, "agenda", id));
 }
 
+// Consultas de um cliente (a ficha usa para saber se a próxima consulta é controlada pela Agenda).
+export async function listarAgendaDoCliente(clienteId) {
+  const snap = await getDocs(query(collection(db, "agenda"), where("clienteId", "==", clienteId)));
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+
+// A Agenda é quem define cliente.proximaConsulta (alertas e listas leem esse campo).
+export async function definirProximaConsulta(clienteId, dataISO) {
+  await updateDoc(doc(db, "clientes", clienteId), { proximaConsulta: dataISO || null });
+}
+
 // ---------------- Modelos de cardápio (gerenciar) ----------------
 export async function excluirModeloCardapio(id) {
   await deleteDoc(doc(db, "config", "modelosCardapio", "itens", id));

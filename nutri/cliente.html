@@ -232,6 +232,7 @@
           <div class="campo">
             <label for="editProximaConsulta">Próxima consulta</label>
             <input type="date" id="editProximaConsulta">
+            <p class="texto-suave" id="dicaProximaConsulta">Preencha à mão só se você não usa a Agenda para esta cliente. Com consultas na Agenda, este campo é atualizado automaticamente.</p>
           </div>
           <label class="campo-check">
             <input type="checkbox" id="editAcompanha">
@@ -260,7 +261,7 @@
       criarObservacaoNutri, listarObservacoesNutri, atualizarStatusObservacaoNutri,
     } from "/shared/db.js";
     import { obterAlertasCliente, calcularAdesao } from "/shared/cardapio.js";
-    import { exportarCliente, listarDecisoesPontos, salvarDecisaoPonto } from "/shared/nutri-db.js";
+    import { exportarCliente, listarDecisoesPontos, salvarDecisaoPonto, listarAgendaDoCliente } from "/shared/nutri-db.js";
     import { calcularPontos, preferenciasAcompanhamento, VERSAO_REGRAS } from "/shared/pontos-atencao.js";
     import { baixarArquivo, linkWhatsapp } from "/shared/util.js";
 
@@ -376,6 +377,12 @@
       document.getElementById("editTelefone").value = (cliente.contato && cliente.contato.telefone) || "";
       document.getElementById("editObjetivo").value = cliente.objetivo || "";
       document.getElementById("editProximaConsulta").value = cliente.proximaConsulta || "";
+      // Se ela tem consultas na Agenda, a Agenda é quem define a próxima consulta.
+      listarAgendaDoCliente(clienteId).then((itens) => {
+        if (!itens.length) return;
+        document.getElementById("editProximaConsulta").disabled = true;
+        document.getElementById("dicaProximaConsulta").innerHTML = 'Definida pela <a href="/nutri/agenda.html?novo=1&cliente=' + encodeURIComponent(clienteId) + '">Agenda</a>: marque, remarque ou conclua as consultas lá e este campo acompanha.';
+      }).catch((e) => console.warn("Agenda do cliente indisponível:", e));
       document.getElementById("editAcompanha").checked = cliente.acompanhaDiario === true;
       carregarPrivacidade();
     }

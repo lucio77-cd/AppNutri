@@ -33,6 +33,7 @@
     <div class="grade col-2" style="margin-top: var(--espaco);">
       <div class="card">
         <h2>Consultas de hoje</h2>
+        <p id="avisoVencidas" class="aviso-vencidas escondido"></p>
         <div id="listaHoje"><p class="vazio">Carregando...</p></div>
         <h2 style="margin-top:16px;">Próximos dias</h2>
         <div id="listaProximas"><p class="vazio">Carregando...</p></div>
@@ -66,6 +67,7 @@
     import { listarTodosClientes, obterAnamneseInicial, obterConsentimento } from "/shared/db.js";
     import { obterAlertasCliente, configurarAlertas } from "/shared/cardapio.js";
     import { obterConfig, listarLancamentos, listarAgenda, TIPOS_CONSULTA } from "/shared/nutri-db.js";
+    import { consultaVencida } from "/shared/agenda-util.js";
 
     const $ = (id) => document.getElementById(id);
     const erroBloco = (id) => { $(id).innerHTML = "<p class='erro'>Não foi possível carregar.</p>"; };
@@ -98,6 +100,12 @@
         const abertas = agenda.filter((a) => a.status === "agendada").sort((a, b) => `${a.data}${a.hora}`.localeCompare(`${b.data}${b.hora}`));
         const linha = (a, comData) => `<li><span><a href="${a.clienteId ? `/nutri/cliente.html?id=${encodeURIComponent(a.clienteId)}` : "/nutri/agenda.html"}">${escaparHtml(a.clienteNome || "Sem cliente")}</a>
           <span class="sub">${comData ? `${formatarDataISO(a.data)} · ` : ""}${escaparHtml(a.hora || "")} · ${escaparHtml(TIPOS_CONSULTA[a.tipo] || "Consulta")}</span></span></li>`;
+        const vencidas = agenda.filter((a) => consultaVencida(a));
+        const aviso = $("avisoVencidas");
+        if (vencidas.length) {
+          aviso.innerHTML = `⚠ ${vencidas.length} consulta(s) já passaram sem marcação. <a href="/nutri/agenda.html?filtro=vencidas">Marcar na Agenda</a>`;
+          aviso.classList.remove("escondido");
+        }
         const deHoje = abertas.filter((a) => a.data === hoje);
         const proximas = abertas.filter((a) => a.data > hoje && diasAte(a.data) <= 7);
         $("listaHoje").innerHTML = deHoje.length ? `<ul class="lista-simples">${deHoje.map((a) => linha(a, false)).join("")}</ul>` : "<p class='vazio'>Nenhuma consulta hoje.</p>";

@@ -55,3 +55,10 @@ Apoio à leitura das respostas na ficha do cliente (só a nutricionista vê; nã
 - Ficha do cliente em abas (Resumo, Consulta, Cardápio, Progresso, Cadastro e privacidade); a aba fica no endereço (`#consulta`), a barra de abas acompanha a rolagem e, em tela larga, anamnese e consulta usam duas colunas.
 - Busca de cliente no menu de qualquer página: `/` ou `Ctrl+K`, setas e Enter. Na lista de Clientes, `/` vai ao campo de busca da página e Enter abre o primeiro resultado.
 - `Ctrl+Enter` salva o caderno e a sessão; o navegador avisa se houver texto não salvo ao sair.
+
+## Agenda
+
+- Filtros por período (hoje, 7 dias, 30 dias, tudo), status e cliente; grade semanal com a quantidade de consultas e a ocupação de cada dia; detalhe do dia com horários ocupados e livres (expediente padrão 08:00–18:00, em `shared/agenda-util.js`).
+- Consulta "vencida sem marcação" = agendada que já terminou; aparece em destaque na Agenda e avisada no Início.
+- A Agenda define `cliente.proximaConsulta` (usado nos alertas e listas): marcar, editar, realizar, cancelar, faltar, reabrir ou excluir recalcula o campo. Se nada muda para o cliente, o cadastro não é tocado.
+- Regras de agenda testadas sem emulador: `node --test tests/agenda-util.test.js`.
