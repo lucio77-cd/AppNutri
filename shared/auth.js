@@ -71,6 +71,32 @@ export async function logout() {
   return signOut(auth);
 }
 
+// Espera o Firebase restaurar a sessão guardada no aparelho antes de decidir
+// se a pessoa está logada. Sem isso, a primeira resposta pode vir "sem usuário"
+// e a página protegida manda para o login, que aparece por um instante mesmo
+// com a pessoa já logada (o "pisca a página de logar e depois entra").
+export async function aguardarSessao() {
+  if (typeof auth.authStateReady === "function") {
+    // Sem internet a restauração pode demorar; não travar a tela por isso.
+    await Promise.race([auth.authStateReady(), new Promise((r) => setTimeout(r, 3000))]);
+  }
+  return auth.currentUser;
+}
+
 export function observarLogin(callback) {
-  return onAuthStateChanged(auth, callback);
+  let sessaoPronta = false;
+  const pendentes = [];
+  const entregar = (user) => {
+    if (!sessaoPronta && !user) { pendentes.push(user); return; }
+    callback(user);
+  };
+  const cancelar = onAuthStateChanged(auth, entregar);
+  aguardarSessao().then(() => {
+    sessaoPronta = true;
+    // Se a sessão restaurada trouxe usuário, o onAuthStateChanged já chamou
+    // com ele; só entregamos o "sem usuário" guardado se continuar sem.
+    if (!auth.currentUser && pendentes.length) callback(null);
+    pendentes.length = 0;
+  });
+  return cancelar;
 }

@@ -17,7 +17,8 @@
   <link rel="stylesheet" href="/css/nutri.css">
 </head>
 <body>
-  <div class="container">
+  <p id="verificandoSessao" style="text-align:center; margin-top: 40vh; color: #555;">Entrando…</p>
+  <div class="container" id="conteudoLogin" style="visibility:hidden">
     <h1>Entrar</h1>
     <div class="card">
       <form id="formLogin">
@@ -37,7 +38,18 @@
   </div>
 
   <script type="module">
-    import { loginNutricionista, enviarRedefinicaoSenha } from "/shared/auth.js";
+    import { loginNutricionista, enviarRedefinicaoSenha, aguardarSessao } from "/shared/auth.js";
+    import { UID_NUTRICIONISTA } from "/shared/firebase-config.js";
+
+    // Já logada? Vai direto para o Início, sem mostrar o formulário.
+    aguardarSessao().then((user) => {
+      if (user && user.uid === UID_NUTRICIONISTA) {
+        window.location.replace("/nutri/dashboard.html");
+        return;
+      }
+      document.getElementById("verificandoSessao").remove();
+      document.getElementById("conteudoLogin").style.visibility = "";
+    });
 
     const form = document.getElementById("formLogin");
     const msgErro = document.getElementById("msgErro");

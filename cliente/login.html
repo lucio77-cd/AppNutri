@@ -17,7 +17,8 @@
   <link rel="stylesheet" href="/css/cliente.css">
 </head>
 <body class="pagina-login-cliente">
-  <main class="login-cliente-wrap">
+  <p id="verificandoSessao" style="text-align:center; margin-top: 40vh; color: #555;">Entrando…</p>
+  <main class="login-cliente-wrap" id="conteudoLogin" style="visibility:hidden">
     <section class="marca-cliente">
       <div class="marca-icone" aria-hidden="true">+</div>
       <p class="sobretitulo">APP NUTRI</p>
@@ -45,7 +46,17 @@
     </section>
   </main>
   <script type="module">
-    import { loginCliente } from "/shared/auth.js";
+    import { loginCliente, aguardarSessao } from "/shared/auth.js";
+
+    // Já logado como cliente? Vai direto para a área, sem mostrar o formulário.
+    aguardarSessao().then((user) => {
+      if (user && user.email && user.email.endsWith("@clientes.appnutri.local")) {
+        window.location.replace("/cliente/inicio.html");
+        return;
+      }
+      document.getElementById("verificandoSessao").remove();
+      document.getElementById("conteudoLogin").style.visibility = "";
+    });
 
     const form = document.getElementById("formLogin");
     const codigo = document.getElementById("codigo");
