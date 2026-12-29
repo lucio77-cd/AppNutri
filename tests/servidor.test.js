@@ -1,7 +1,7 @@
 // Executa functions/index.js de verdade, com o firebase-admin trocado por um simulado.
 const Module = require("module");
 const assert = require("node:assert/strict");
-const NUTRI = "Tzcb9pugJvN57n5YI1TUQ5zRu4h1";
+const NUTRI = "oQWDo74A4cfvAlp1PfLVChRlSd02";
 
 let st; // estado do simulado
 function reset(opts = {}) {

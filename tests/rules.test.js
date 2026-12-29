@@ -15,7 +15,7 @@ const {
   assertFails,
 } = require("@firebase/rules-unit-testing");
 
-const UID_NUTRI = "Tzcb9pugJvN57n5YI1TUQ5zRu4h1"; // o mesmo de firestore.rules
+const UID_NUTRI = "oQWDo74A4cfvAlp1PfLVChRlSd02"; // o mesmo de firestore.rules
 const HOJE = "2026-12-12";
 
 let env;

@@ -32,7 +32,7 @@ export const firebaseConfig = {
 // firestore.rules (função isNutri()) e em api/_lib/servico.js. Se recriar a
 // conta dela e o UID mudar, atualize nos TRÊS lugares.
 // ============================================================
-export const UID_NUTRICIONISTA = "Tzcb9pugJvN57n5YI1TUQ5zRu4h1";
+export const UID_NUTRICIONISTA = "oQWDo74A4cfvAlp1PfLVChRlSd02";
 
 const app = initializeApp(firebaseConfig);
 

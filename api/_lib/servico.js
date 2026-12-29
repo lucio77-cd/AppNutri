@@ -15,7 +15,7 @@ const admin = require("firebase-admin");
 const crypto = require("crypto");
 
 // Mesmo UID usado em shared/firebase-config.js e firestore.rules.
-const UID_NUTRICIONISTA = "Tzcb9pugJvN57n5YI1TUQ5zRu4h1";
+const UID_NUTRICIONISTA = "oQWDo74A4cfvAlp1PfLVChRlSd02";
 
 // Sem caracteres ambíguos (0/O, 1/I/L).
 const ALFABETO = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";

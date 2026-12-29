@@ -18,7 +18,7 @@ service cloud.firestore {
 
     function isNutri() {
       return request.auth != null
-        && request.auth.uid == "Tzcb9pugJvN57n5YI1TUQ5zRu4h1";
+        && request.auth.uid == "oQWDo74A4cfvAlp1PfLVChRlSd02";
     }
 
     function cli(id) {
